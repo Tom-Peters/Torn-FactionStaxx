@@ -413,3 +413,15 @@ My war displays personal ranked results only. Retaliations require a win with an
 Synthetic tests used 100 online members, 100 rotating opponents, hospital releases, possible retaliations and 12 rounds. First-choice conflicts fell from 638 to 439 with all members choosing simultaneously and from 252 to 220 in groups of ten. The group simulation also had fewer available alternatives after a clash. A simulated switch can itself be contested. No duplicate reservations occurred. Mobile checks at 320, 360 and 390 CSS pixels cannot establish physical Torn PDA acceptance.
 
 Release after CoreStaxx #276. Roll back the installer to 70633350 if needed.
+
+### 0.8.79 · War, Chain and Mug
+
+War lists each confirmed teammate reservation by opponent ID and seconds left. The expiry clock is local and removes the estimate without inferring the opponent is ready. Reservation conflicts on idle attack pages keep the manual switch action. The next eligible opponent is prepared from the verified board during a fight. No advance claim, navigation or attack is issued. Current combat and finish controls always take priority.
+
+Hospital vibration defaults off and is saved per member on this device. One short pulse requires a previously observed hospital stay, a newer observation of an eligible ready opponent, a focused verified page and working storage. Simultaneous releases share one pulse. No alert on initial load, a timer alone, background viewing or active fights. Actual vibration depends on device support.
+
+Chain shows the remaining time, inactivity requirement, queue coverage and why the next opponent was suggested. The member can set a 30, 60 or 90 second easy-win override, or switch it off. Default 60. A verified urgent timer temporarily overrides the saved order. Chain and Mug use the normal foreground refresh to move beyond an exhausted batch if more candidates exist. A queue stores no proof of eligibility across refreshes.
+
+Mug displays activity in minutes, hours or days. Members can narrow their own activity window to 72, 24 or 6 hours within their configured maximum. Easy wins remains the default. Rank by my history is a manual, private action. Payout prioritises repeat results over one-off windfalls, then supported estimates per 25E and typical proceeds. Unknown estimates are never shown as guaranteed income. Active fights, stale evidence, account changes and filters still prevent unsafe navigation.
+
+Release after 0.8.78. Roll back to 50932adc. Browser checks simulate PDA navigation. Physical acceptance and hardware vibration are unverified.

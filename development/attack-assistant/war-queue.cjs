@@ -3,7 +3,7 @@ const {retaliationHaptic}=require('./top-bar-presentation.cjs');
 // Advisory page links only. Keep FF, settings and tab history private to the viewer.
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(t,n,ms)=>Number.isSafeInteger(t)&&t>0&&t<=n&&n-t<ms;
-const choices={strategy:['Balanced','Easy','Respect'],activity:['Online first','Offline first','Any activity'],lead:[10,5,15,30,0],overflow:['Auto','Off']};
+const choices={strategy:['Balanced','Easy','Respect'],activity:['Online first','Offline first','Any activity'],lead:[10,5,15,30,0],overflow:['Auto','Off'],hospital:['Off','On']};
 const modes=['war','chain','mug'];
 function rankWar(rows,ff,s,config,blocked){
  const p=s.preferences.modes.war,ready=[],soon=[];
@@ -44,7 +44,7 @@ function rankWar(rows,ff,s,config,blocked){
  return {ready,soon};
 }
 function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage,page,refresh,readSkips=()=>[]}){
- let lastChecked=null;
+ let lastChecked=null,hospitalWatch=null;
  let muted=new Set(),owner=null,board=null,nextRead=0,op=null,config={},mode,trail=[],proof=null,ffDue=0,error='',lastOpen=0;
  const get=(key,tab=false)=>{try{return io.read(key,tab);}catch{return null;}};
  const set=(key,value,tab=false)=>{try{io.write(key,value,tab);}catch{}};
@@ -53,7 +53,7 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   const s=current();
   if(!s||!id(s.warId)||!id(s.opponentId)||!fresh(s.warAt,s.now,600000))return null;
   if(!owner||['actorId','warId','opponentId','auth','epoch','revision'].some(k=>owner[k]!==s[k])){
-   owner={...s};lastChecked=null;nextRead=ffDue=lastOpen=0;board=op=proof=null;error='';
+   owner={...s};lastChecked=hospitalWatch=null;nextRead=ffDue=lastOpen=0;board=op=proof=null;error='';
    const local=get(slot(s,'settings'))||{},saved=get(slot(s,'mode')),last=get(slot(s,'trail'),true);
    const hidden=get(slot(s,'hidden'));
    muted=new Set(hidden?.war===s.warId&&Array.isArray(hidden.ids)?hidden.ids.filter(id).slice(0,250):[]);
@@ -76,9 +76,10 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   }
   if(key==='mode'){
    if(!modes.includes(value))return false;
-   mode=value;set(slot(s,'mode'),{war:s.warId,mode});nextRead=0;
+   hospitalWatch=null;mode=value;set(slot(s,'mode'),{war:s.warId,mode});nextRead=0;
   }else{
    if(!Object.hasOwn(choices,key))return false;
+   if(key==='hospital')hospitalWatch=null;
    const values=choices[key];config={...config,[key]:values[(values.indexOf(config[key])+1)%values.length]};
    set(slot(s,'settings'),config);
   }
@@ -124,8 +125,38 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   io.write(key,state);
   if(effect&&live(s,owner)&&io.read(key)?.seen?.some(e=>e.id===opportunity.id))io.vibrate(effect.pattern);
  }
+ // A timer alone never proves a discharge. Compare two authenticated,
+ // focused snapshots and require the opponent to pass all current filters.
+ function checkHospital(s){
+  if(mode!=='war'||config.hospital!=='On'||!s?.foreground||!fresh(s.authorizationAt,s.now,60000)||
+     !valid(board,s)||!fresh(board.observed,s.now,120000)||typeof io.vibrate!=='function'){
+   hospitalWatch=null;return;
+  }
+  if(hospitalWatch?.at===board.at)return;
+  const previous=hospitalWatch,v=view(s.actorId,readSkips());
+  hospitalWatch={at:board.at,observed:board.observed,scope:proof?.scope,page:s.pageToken,
+   waiting:new Map(v.soon.map(t=>[t.id,t.until]))};
+  if(!previous||!fresh(previous.at,s.now,60000)||previous.page!==s.pageToken||previous.scope!==proof?.scope||
+     previous.observed>board.observed||!v.safe)return;
+  // A stale hospital row can disappear at its deadline before the next
+  // roster observation. Keep that watch briefly, never infer availability.
+  for(const [target,until] of previous.waiting){
+   if(!hospitalWatch.waiting.has(target)&&!v.ready.some(t=>t.id===target)&&
+      s.now>=until&&s.now-until<45000&&board.observed<=until)hospitalWatch.waiting.set(target,until);
+  }
+  if(previous.observed===board.observed)return;
+  const opened=v.ready.filter(t=>previous.waiting.has(t.id)).map(t=>t.id+'-'+previous.waiting.get(t.id));
+  if(!opened.length)return;
+  const key=slot(s,'releases'),old=io.read(key);
+  const seen=old?.war===s.warId&&Array.isArray(old.seen)?old.seen:[];
+  if(opened.every(n=>seen.includes(n)))return;
+  const token=owner;
+  io.write(key,{war:s.warId,seen:[...new Set([...seen,...opened])].slice(-250)});
+  const saved=io.read(key);
+  if(saved?.war===s.warId&&opened.every(n=>saved.seen.includes(n))&&live(s,token))io.vibrate([85]);
+ }
  async function tick(){
-  const s=sync();if(!s)return;
+  const s=sync();if(!s){hospitalWatch=null;return;}
   finish(s);
   if(op||mode!=='war')return;
   const token=owner,job={};op=job;
@@ -157,7 +188,7 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
     error=e?.status===429?'Retrying later':'Checking war';
     nextRead=s.now+30000;
    }
-  }finally{if(op===job){op=null;if(live(s,token)){refresh();try{checkRetal(sync());}catch{}}}}
+  }finally{if(op===job){op=null;if(live(s,token)){refresh();try{checkRetal(sync());}catch{}try{checkHospital(sync());}catch{}}}}
  }
  function view(actor,skips=[]){
   const s=sync();if(!s||actor!==s.actorId)return null;
@@ -168,10 +199,17 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   if(mode!=='war'||!valid(board,s))return base;
   // Reconcile on the destination page even when navigation discarded the POST
   // response. A missing row or generic 409 alone never means 'teammate'.
-  const claim=info.state==='idle'&&id(info.target)&&Array.isArray(board.claimed)&&board.claimed.length<=250&&
-   !board.rows.some(t=>t.id===info.target)&&board.claimed.find(t=>t?.id===info.target&&
-    Number.isSafeInteger(t.until)&&t.until>s.now&&t.until<=board.at+30000);
-  if(claim)base.contested=claim.id;
+  const visible=new Set(board.rows.map(t=>t.id)),reserved=new Set();
+  base.reservations=[];
+  if(Array.isArray(board.claimed)&&board.claimed.length<=250)for(const r of board.claimed){
+   if(!id(r?.id)||visible.has(r.id)||reserved.has(r.id)||!Number.isSafeInteger(r.until)||
+      r.until<=s.now||r.until>board.at+30000)continue;
+   reserved.add(r.id);
+   base.reservations.push({id:r.id,seconds:Math.ceil((r.until-s.now)/1000)});
+  }
+  base.reservations.sort((a,b)=>a.seconds-b.seconds||a.id-b.id);
+  const claim=info.state==='idle'&&base.reservations.find(t=>t.id===info.target);
+  if(claim){base.contested=claim.id;base.claimSeconds=claim.seconds;}
   const f=readFF();
   if(!proof||!f?.enabled||!f.consent||proof.scope!==f.cacheScope||!fresh(proof.at,s.now,300000)||!(f.rows instanceof Map))
    return {...base,reason:error||(!board.rows.length?'No opponents':'Checking FF')};
@@ -190,7 +228,10 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   const seconds=soon.length?Math.ceil((soon[0].until-s.now)/1000):0;
   const early=!claim&&seconds&&seconds<=config.lead?soon[0]:null;
   const releases=soon.filter(t=>t.until-s.now<=30000).map(t=>({id:t.id,name:t.name,ff:t.ff,seconds:Math.ceil((t.until-s.now)/1000)}));
-  return {...base,ready,soon,seconds,early,releases,retal:retal?{...retal,remaining:Math.ceil((retal.retaliationUntil-s.now)/1000)}:null,target:ready[0]||(claim?null:early),reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
+  // Keep a ready replacement visible during combat, even after a stalled
+  // reservation. No early link, lease, navigation or hidden page load here.
+  const prepared=active&&ready.length?ready[0]:null;
+  return {...base,prepared,ready,soon,seconds,early,releases,retal:retal?{...retal,remaining:Math.ceil((retal.retaliationUntil-s.now)/1000)}:null,target:ready[0]||(claim?null:early),reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
  }
  function open(actor,target,skips,war,early=false,retaliation=false){
   const v=view(actor,skips),s=sync(),pick=retaliation?v?.retal:early?v?.early:v?.target;

@@ -487,6 +487,10 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
      assert.deepEqual(destinations,[]);
      if(chainClock){
       await bar.locator('.fs-aa-drop').tap();
+      const threshold=bar.locator('.fs-aa-chain-threshold');
+      await threshold.tap();await next.filter({hasText:'Easy win'}).waitFor();
+      await threshold.tap();await next.filter({hasText:'Open Next'}).waitFor();
+      await threshold.tap();await threshold.tap();
       const sort=bar.locator('.fs-aa-queue-sort');
       await sort.tap();await sort.tap();await sort.filter({hasText:'Higher FF'}).waitFor();
       await next.filter({hasText:'FF 1.50'}).waitFor();

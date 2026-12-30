@@ -167,3 +167,38 @@ test('hospital list is time bounded, filtered and never infers release from the 
  s.now+=8000;assert.deepEqual(read().releases.map(t=>t.id),[3,5]);
  assert.ok(!read().ready.some(t=>t.id===7));
 });
+test('reservation timers expire independently, rejecting duplicate, conflicting or overlong entries',async()=>{
+ const claimed=[],{q,read,s,screen}=fixture(claimed);
+ for(const [id,seconds] of [[9,26],[9,16],[2,25],[10,8],[11,31]])claimed.push({id,until:s.now+seconds*1000});
+ Object.assign(screen,{ordinary:false,state:'idle',target:9});
+ await q.tick();assert.deepEqual(read().reservations,[{id:10,seconds:8},{id:9,seconds:26}]);
+ s.now+=8100;assert.equal(read().claimSeconds,18);assert.equal(read().reservations.length,1);
+ s.now+=18000;assert.equal(read().contested,undefined);assert.deepEqual(read().reservations,[]);
+});
+test('hospital alert requires a fresh eligible discharge after opt-in, never an expired timer or a refresh',async()=>{
+ const {q,s,rows,io,screen,make}=fixture(),pulses=[];
+ io.vibrate=p=>pulses.push(p);s.foreground=true;
+ const tick=async()=>{s.authorizationAt=s.now;await q.tick();s.now+=15000;};
+ assert.equal(q.view(1).config.hospital,'Off');q.update('hospital');await tick();
+ assert.equal(make().view(1).config.hospital,'On');
+ assert.deepEqual(pulses,[]);rows[5].until=0;await tick();await tick();
+ assert.deepEqual(pulses,[[85]]);
+ rows[5].until=s.now+8000;await tick();await tick();assert.equal(pulses.length,1);
+ rows[5].until=s.now+8000;await tick();rows[5].until=0;rows[5].losses=1;await tick();
+ assert.equal(pulses.length,1);
+ rows[5].losses=0;rows[5].until=s.now+8000;await tick();
+ Object.assign(screen,{ordinary:false,state:'active',target:2});rows[5].until=0;await tick();
+ assert.equal(pulses.length,1);assert.ok(q.view(1).prepared);assert.equal(q.open(1,q.view(1).prepared.id,[],21),false);
+ screen.state='finished';await tick();assert.equal(pulses.length,1);
+});
+test('no hospital vibration on lost focus or storage failure',async()=>{
+ for(const scenario of ['storage','focus','disabled']){
+  const {q,s,io,rows}=fixture();s.foreground=true;s.authorizationAt=s.now;
+  let pulses=0;io.vibrate=()=>pulses++;
+  if(scenario!=='disabled')q.update('hospital');
+  await q.tick();rows[5].until=0;s.now+=15000;
+  if(scenario==='storage')io.write=()=>{throw Error('denied');};
+  if(scenario==='focus')s.foreground=false;
+  await q.tick();assert.equal(pulses,0);
+ }
+});

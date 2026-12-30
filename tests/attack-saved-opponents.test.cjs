@@ -303,3 +303,52 @@ test('favourites cannot add unverified targets and urgent chain ignores saved or
  s.preferences.outsideTargets.blacklist='32';assert.equal(first(false),33);
  assert.ok(list.star(11,'chain',32,true));assert.deepEqual(list.stars(11,'chain'),[]);
 });
+test('member timer choice is scoped and clearing a batch only rotates at its next normal read',async()=>{
+ for(const mode of ['chain','mug']){
+  const {s,mine}=member(11,mode),reads=[],store=new Map();
+  Object.assign(s,{auth:'z'.repeat(64),pageToken:'first',revision:1,foreground:true,enabled:true});
+  s.preferences.modes[mode].queueSize=20;
+  const make=()=>createSavedOpponents({readContext:()=>({...s,authorizationAt:s.now}),
+   sortIO:{read:k=>store.get(k),write:(k,v)=>store.set(k,v)},
+   request:async(_,method,auth,b)=>{
+    reads.push(b.page??0);
+    const candidates=Array.from({length:b.page?1:25},(_,i)=>({id:b.page?31:100+i,level:40,
+      observedAt:s.now,lastActionAt:s.now-(mode==='chain'?28:1)*86400000}));
+    return {actorId:11,at:s.now,mode,candidates,pool:{page:b.page??0,total:26,recent:26,oldest:s.now,latest:s.now}};
+   },rankPersonal:async rows=>({...rankSavedOpponents(rows,s,{...mine,at:s.now}),live:()=>true})});
+  const list=make(),visible=()=>true;
+  if(mode==='chain'){
+   assert.equal(list.timer(11),60);assert.equal(list.timer(11,true),90);
+   assert.equal(make().timer(11),90);assert.equal(list.timer(22,true),null);
+  }
+  await list.warm(11,mode,visible);await list.best(11,mode,visible,()=>{});
+  assert.deepEqual(list.queue(11,mode),[]);assert.equal(list.report(11,mode).missing,25);
+  s.now+=59999;await list.warm(11,mode,visible);assert.deepEqual(reads,[0]);
+  s.now++;await list.warm(11,mode,visible);assert.deepEqual(reads,[0,1]);
+  await list.best(11,mode,visible,()=>{});assert.equal(list.queue(11,mode)[0].id,31);
+  assert.equal(list.report(11,mode).eligible,1);assert.equal(list.report(22,mode),null);
+ }
+});
+test('Mug uses personal returns, keeps activity limits local and never promotes a single jackpot over repeat payers',async()=>{
+ const {s,mine,attacks,mugs}=member(11);
+ Object.assign(s,{auth:'x'.repeat(64),pageToken:'p',revision:1,foreground:true,enabled:true,authorizationAt:now});
+ s.preferences.modes.mug.queueSize=10;
+ const storage=new Map(),candidates=[31,32,33].map((id,i)=>({id,level:50,observedAt:now,lastActionAt:now-[5,60,100][i]*3600000}));
+ let seq=0;
+ const mug=(defender,money_mugged)=>({...mugs.records[0],id:'m'+(++seq),data:{defender,money_mugged}});
+ mugs.records=[mug(31,9999999),...[10000,10000,10000].map(v=>mug(32,v)),...[12000,12000,0].map(v=>mug(33,v))];
+ attacks.records=[32,33].flatMap(id=>[1,2,3].map(()=>({...attacks.records[0],id:++seq,defender:{id}})));
+ const make=()=>createSavedOpponents({readContext:()=>s,sortIO:{read:k=>storage.get(k),write:(k,v)=>storage.set(k,v)},
+  request:async()=>({actorId:11,mode:'mug',at:now,pool:{page:0,total:3,recent:3,latest:now,oldest:now},candidates}),
+  rankPersonal:async rows=>({...rankSavedOpponents(rows,s,mine,attacks,mugs),live:()=>true})});
+ const q=make(),ids=()=>q.queue(11,'mug').map(t=>t.id);
+ await q.best(11,'mug',()=>true,()=>{});
+ assert.equal(ids()[0],31);assert.equal(q.priority(11,'mug',true),'Payout');
+ assert.deepEqual(ids(),[32,33,31]);assert.equal(q.queue(11,'mug')[0].per25,8000);
+ assert.equal(q.activeHours(11,true),72);assert.deepEqual(ids(),[32,31]);
+ assert.equal(q.activeHours(11,true),24);assert.deepEqual(ids(),[31]);
+ assert.equal(q.queue(11,'mug')[0].activity,'5h');
+ assert.equal(make().activeHours(11),24);assert.equal(q.activeHours(12),null);
+ s.preferences.outsideTargets.mugActiveDays=1;assert.equal(q.activeHours(11,true),6);
+ assert.equal(q.activeHours(11,true),24);
+});

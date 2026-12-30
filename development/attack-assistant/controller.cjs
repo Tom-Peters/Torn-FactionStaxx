@@ -10,13 +10,13 @@ function createAttackController(d){
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const report=x=>{try{onStatus(x);}catch{}};
  function read(){if(!context||destroyed)return null;const s=readSnapshot();return s?.actor?.id===context.actorId&&s.pageToken===context.pageToken?s:null;}
- function lowChain(s){
+ function chainRemaining(s){
   const c=s.chain;
   if(c?.active===true&&c.actorId===s.actor.id&&c.at<=s.now&&s.now-c.at<s.limits?.chainMs&&
-   Number.isSafeInteger(c.endsAt)&&c.endsAt>s.now)return c.endsAt-s.now<60000;
+   Number.isSafeInteger(c.endsAt)&&c.endsAt>s.now)return (c.endsAt-s.now)/1000;
   try{
    const n=savedOpponents?.nativeChain?.(s.now);
-   return !!(n?.source==='native'&&n.count>0&&n.cooldown===0&&n.remaining>0&&n.remaining<60);
+   return n?.source==='native'&&n.count>0&&n.cooldown===0&&Number.isFinite(n.remaining)&&n.remaining>0?n.remaining:null;
   }catch{return false;}
  }
  function model(s){
@@ -43,9 +43,14 @@ function createAttackController(d){
   }
   if(commandStrip&&trustedActions&&s.coreOutside&&(s.war?.active===false||war)&&['chain','mug'].includes(view.mode)){
    view.queueSort=savedOpponents?.priority?.(s.actor.id,view.mode);
-   view.urgent=view.mode==='chain'&&lowChain(s);
+   const left=view.mode==='chain'?chainRemaining(s):null;
+   view.timer=view.mode==='chain'?savedOpponents?.timer?.(s.actor.id)??60:null;
+   view.remaining=left?Math.ceil(left):null;
+   view.urgent=!!left&&left<view.timer;
+   if(view.mode==='mug')view.hours=savedOpponents?.activeHours?.(s.actor.id);
    view.stars=savedOpponents?.stars?.(s.actor.id,view.mode);
    const list=savedOpponents?.queue?.(s.actor.id,view.mode,s.skips,s.fight?.targetId,undefined,view.urgent);
+   view.queueReport=savedOpponents?.report?.(s.actor.id,view.mode);
    const first=list?.[0];
    if(first){
     hint=null;
@@ -53,7 +58,7 @@ function createAttackController(d){
     const ready=!fight?s.navigationOnly===true:fight.actorId===s.actor.id&&fight.at<=s.now&&
      s.now-fight.at<=s.limits.fightMs&&['idle','finished'].includes(fight.state);
     Object.assign(view,{queued:true,lineup:list.slice(0,3),per25:first.per25,targetId:first.id,queueMode:view.mode,count:list.length,ff:first.value,
-     preview:{level:first.level,age:first.days?first.days+'d':'<1d'},canSkip:true,canOpen:ready,
+     preview:{level:first.level,age:first.activity||(first.days?first.days+'d':'<1d')},canSkip:true,canOpen:ready,
      state:ready?'ready':fight?.state==='active'?'fighting':'checking',reason:'Torn checks availability'});
    }
   }
@@ -179,6 +184,12 @@ function createAttackController(d){
     const ok=savedOpponents.star(a.actorId,a.mode,a.targetId,a.remove===true);
     refresh();return ok;
    }
+   if(a.kind==='mug-hours'&&a.mode==='mug'&&m.view.mode==='mug'&&m.view.queueSort){
+    const value=savedOpponents.activeHours(a.actorId,true);refresh();return value!==null;
+   }
+   if(a.kind==='chain-timer'&&a.mode==='chain'&&m.view.mode==='chain'&&m.view.queueSort){
+    const value=savedOpponents.timer(a.actorId,true);refresh();return value!==null;
+   }
    if(a.kind==='queue-sort'&&a.mode===m.view.mode&&m.view.queueSort){
     const ok=savedOpponents.priority(a.actorId,a.mode,true);
     refresh();return !!ok;
@@ -192,7 +203,7 @@ function createAttackController(d){
     refresh();return ok;
    }
    if(war&&a.kind==='war-option'){
-    const ok=['strategy','lead','activity','overflow'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
+    const ok=['strategy','lead','activity','overflow','hospital'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
     refresh();return ok;
    }
    if(a.kind==='war-retal'){
