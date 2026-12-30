@@ -98,7 +98,11 @@ function createCoreOutsideClient({readContext,request,readPersonalFF=()=>null}={
   const accepted=await invoke({version:1,action:'claim',target,mode},(raw,after)=>{
    if(raw?.actorId!==after.actorId||raw.target!==target||!Number.isSafeInteger(raw.expires)||raw.expires<=after.now||raw.expires>after.now+45000)return false;
    expires=raw.expires;return true;
-  },onFailure);
+  },status=>{
+   // An explicit conflict invalidates the displayed row immediately.
+   if(status===409&&modeList.includes(mode)&&value===original)value=null;
+   onFailure?.(status);
+  });
   const after=current();
   if(!accepted||!same(s,after)||original!==value||pending)return false;
   // An accepted reservation is not evidence of current eligibility. If

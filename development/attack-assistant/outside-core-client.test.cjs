@@ -162,3 +162,21 @@ test('saved selection takes one cache-first Core trip, keeps spacing and never r
   assert.equal(client.snapshot(),null);
  }
 });
+
+test('a conflict immediately retires a saved Chain or Mug selection and cannot repeat the claim',async()=>{
+ for(const mode of ['chain','mug']){
+  const s={...scope(),mode};
+  let claims=0;
+  const client=createCoreOutsideClient({readContext:()=>s,request:async(_r,_m,_auth,body)=>{
+   if(body.action==='refresh')return response(mode);
+   claims++;throw Object.assign(Error('Conflict'),{status:409});
+  }});
+  assert.equal(await client.refresh(target),true);
+  const statuses=[];
+  assert.equal(await client.claim(target,mode,status=>statuses.push(status)),false);
+  assert.deepEqual(statuses,[409]);
+  assert.equal(client.snapshot(),null);
+  assert.equal(await client.claim(target,mode),false);
+  assert.equal(claims,1);
+ }
+});

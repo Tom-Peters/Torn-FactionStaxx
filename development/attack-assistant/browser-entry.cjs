@@ -188,7 +188,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    return result?{...result,live:valid}:null;
   }
   const savedOpponents=createSavedOpponents({readContext:locationContext,request:runtime.request,rankPersonal});
-  // One automatic preview per foreground scope. A passive list read
+  // Automatic previews are limited to the focused command bar. A passive list read
   // alone cannot claim a target, prepare a navigation proof or open a tab.
   function canPrepare(actor,mode){
    const s=locationContext(),f=ffCurrent();
@@ -197,16 +197,32 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
       savedOpponents.total(actor,mode)===null)return false;
    return true;
   }
-  providerServices={...providerServices,...boundary,savedOpponents:{...savedOpponents,canPrepare},
+  // Retained previews must disappear on a key change. Expose only the
+  // opaque generation, never the credential or cache scope.
+  const viewer=()=>ffProvider()?.ownerGeneration;
+  // The list can arrive just after a pulse, including on renewed access.
+  // Re-evaluate the visible bar on completion instead of waiting a second.
+  function warm(actor,mode,visible){
+   const task=savedOpponents.warm(actor,mode,visible);
+   return task?.then(()=>{
+    if(visible()&&canPrepare(actor,mode))entry.onNativeRefresh();
+   });
+  }
+  providerServices={...providerServices,...boundary,savedOpponents:{...savedOpponents,warm,canPrepare,viewer,sameViewer:v=>!!v&&v===viewer()},
    canFindOutside:mode=>!!outsideContext(mode)||manualLookup(mode),
-   findOutside:async({actorId,mode,signal,notice=()=>{},savedId,automatic=false,excludeId})=>{
+   findOutside:async({actorId,mode,signal,notice=()=>{},savedId,automatic=false,excludeId,omit,onPick,locationOnly=false})=>{
     if(signal?.aborted)return false;
     const checkKey=typeof verifyFFOwner==='function'&&['chain','mug'].includes(mode);
     const before=checkKey?ffCurrent():null;
     if(checkKey&&!before){notice('FFS off');return false;}
     // A preview may request our own current location. It cannot authorise a
     // target, start a fight, or bypass any of the normal find/claim checks.
-    if(!outsideContext(mode)&&manualLookup(mode)){
+    const location=outsideContext(mode);
+    if(locationOnly){
+     if(!automatic||!ownLocation||!savedOpponents.contains(actorId,mode,savedId))return false;
+     return await ownLocation.tick(mode,notice,false,true)&&!!outsideContext(mode);
+    }
+    if(!location&&(manualLookup(mode)||automatic&&ownLocation&&savedId!==undefined&&canPrepare(actorId,mode))){
      notice('Check location');
      await ownLocation.tick(mode,notice,checkKey&&!ffProvider(),automatic);
     }
@@ -242,10 +258,10 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
      };
      notice('Check saved list');
      const skips=nativeActionOwner?.readSkips()??[];
-     if(excludeId)skips.push({actorId,mode,targetId:excludeId,until:start.now+60000});
+     for(const targetId of [excludeId,omit])if(targetId)skips.push({actorId,mode,targetId,until:start.now+60000});
      const pick=await savedOpponents.best(actorId,mode,current,notice,skips);
      if(!current()||pick===null)return false;
-     if(pick)savedId=pick;
+     if(pick){savedId=pick;onPick?.(pick);}
      else if(automatic&&savedOpponents.total(actorId,mode)!==0){notice('No saved match');return false;}
     }
     if(savedId!==undefined&&!savedOpponents.contains(actorId,mode,savedId)){notice('Reopen list');return false;}

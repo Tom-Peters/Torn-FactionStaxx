@@ -337,3 +337,11 @@ No independent timer runs. Automatic reads use the ordinary allowance and leave 
 Tap **Open attack** once to open the selected Chain or Mug page, including at 0 energy. There is no extra confirmation for those two modes. When a saved preview expires, **Recheck** beside the player ID means a tap will recheck that same saved player before opening. Only the tap can request a reservation or navigate. Access, fresh location, personal FF, combat state and target availability still apply. The game controls starting and finishing the fight. War, retaliation and Chain Save requirements are unchanged.
 
 Offline mobile checks cover both modes, zero energy, direct navigation, expired observations, denied access, an unavailable reservation, scripted clicks and local budget recovery. Physical Torn PDA verification remains open. Rollback to v0.8.68 at 5db03d54.
+
+### v0.8.70 · Keep Open Next ready
+
+The visible, focused Chain or Mug bar keeps the selected saved player on screen while it updates availability. The existing pulse can renew location after 12 seconds and request the same profile when the 15-second observation expires. The short-lived preview is scoped to the current member, page, mode, saved row and FF owner. No new timer or background page reads. Opening the menu pauses new maintenance. At access expiry the opted-in bar can request fresh authorisation and rebuild the preview. Neither the old target nor a tap crosses that boundary.
+
+Tap **Open Next** once, including at zero energy. A tap during renewal waits for the same request. Fresh eligibility, current combat state and a successful reservation are still required. An unavailable suggestion can be replaced after the normal refresh interval. A conflict discards the selection and the new player requires a new tap. The game still controls starting and finishing fights. No change to War or Chain Save.
+
+Offline mobile tests cover 117 saved players, three successive expiries, a delayed refresh, a reservation conflict, idle renewal, access denial, local budget limits and page replacement. Physical PDA verification remains open. Rollback to v0.8.69 at 4b4fc4f7. With appreciation to erebos_styx.

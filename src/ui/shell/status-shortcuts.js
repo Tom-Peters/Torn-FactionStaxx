@@ -47,8 +47,8 @@ fsAttackFallbackSettings.title='Open Attack Assistant settings';
 function fsAttackCommandFallbackAllowed(){
  return !barResuming&&statusBarAllowed()&&barEnabled()&&['personal','status_bar','war'].every(k=>verified?.permissions?.includes(k))&&(fsAttackGrantMatches(verified?.attackAssistantPilot,verified?.id)||verified?.attackAssistantPilotHint===1);
 }
-// Only a trusted interaction with the live outside controls can request
-// one fresh access check at expiry. Never retain a target or replay a tap.
+// The focused outside bar may renew its own expiring access. Carry only
+// the account and page scope across expiry, never a target or a tap.
 let fsAttackBarSeen=null,fsAttackBarUse=null,fsAttackBarChecking=false,fsAttackBarRetryAt=0;
 function fsAttackBarContext(){
  if(document.hidden||fsAttackOffline||connecting||recognizing||barHost.hidden||!barHost.isConnected||
@@ -89,6 +89,20 @@ async function fsAttackRefreshCommand(){
   if([401,403].includes(e?.status)&&current())fsAttackBarSeen=null;
  }finally{fsAttackBarChecking=false;}
 }
+// Run on the existing admission expiry notification, with the normal
+// status tick as a fallback. Consume the scope once before any async work.
+function fsAttackRenewCommand(){
+ const use=fsAttackBarUse;
+ if(!use)return;
+ const now=Date.now(),ctx=fsAttackBarContext(),owner=fsAttackTransportOwner();
+ const active=owner?.approvedPlayer();
+ if(!fsAttackBarMatches(ctx,use.ctx)||now<use.at||now-use.at>=70000||
+    (active!=null&&owner.guardedState().authorizationAt!==use.at))fsAttackBarUse=null;
+ else if(now-use.at>=60000&&active===null){
+  fsAttackBarUse=null;
+  if(!use.passive||document.hasFocus?.()===true&&fsAttackReadFFState()?.consent)void fsAttackRefreshCommand();
+ }
+}
 function fsSyncStatusShortcuts(){
  fsAttackCommandFallback.hidden=!fsAttackCommandFallbackAllowed();
  if(!fsAttackCommandFallback.hidden){
@@ -98,17 +112,17 @@ function fsSyncStatusShortcuts(){
    if(fsAttackPendingGrant(verified))label='Verifying';
    else if(own?.available&&own.actorId===verified.id)label=!own.featureConsent?'Allow access':!own.attackDeveloperOptIn?'Assistant off':'Refresh access';
    if(label==='Refresh access'){
-    const now=Date.now(),ctx=fsAttackBarContext(),use=fsAttackBarUse;
+    const now=Date.now(),ctx=fsAttackBarContext();
     const owner=fsAttackTransportOwner(),active=owner?.approvedPlayer();
-    if(ctx&&active===ctx.id)fsAttackBarSeen=ctx;
-    if(use){
-     if(!fsAttackBarMatches(ctx,use.ctx)||now<use.at||now-use.at>=70000||
-        (active!=null&&owner.guardedState().authorizationAt!==use.at))fsAttackBarUse=null;
-     else if(now-use.at>=60000){
-      fsAttackBarUse=null;
-      if(active===null)void fsAttackRefreshCommand();
-     }
+    if(ctx&&active===ctx.id){
+     fsAttackBarSeen=ctx;
+     const at=owner.guardedState().authorizationAt;
+     if(fsAttackBarUse?.passive)fsAttackBarUse=null;
+     if(Number.isSafeInteger(at)&&document.hasFocus?.()===true&&
+        fsAttackCommandHost.querySelector('.fs-aa-bar:not([hidden]) .fs-aa-targets:not([hidden])')?.getClientRects().length&&
+        fsAttackReadFFState()?.consent)fsAttackBarUse={ctx,at,passive:true};
     }
+    if(active===null)fsAttackRenewCommand();
     if(fsAttackBarChecking)label='Verifying';
     else if(active!=null)label='Check settings';
     else if(!fsAttackBarMatches(ctx,fsAttackBarSeen))label='Check access';
