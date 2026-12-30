@@ -395,7 +395,11 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
    const label=['prep-stack','prep-mug'].includes(scenario)?'Stacking':'Preparing';
    const bar=page.locator('#factionstaxx-status-host');
    assert.equal(await bar.locator('.fs-top-phase').innerText(),label);
-   if(gym)assert.match(await next.locator('.fs-aa-meta').innerText(),/Find targets|Searching|FF 1.40|No saved match/);
+   if(gym){
+    // A quick ranking may already have painted this member's own value.
+    const expected=ffCase==='rank-low'?/Find targets|Searching|FF 1\.00/:/Find targets|Searching|FF 1\.40|No saved match/;
+    assert.match(await next.locator('.fs-aa-meta').innerText(),expected);
+   }
    else assert.equal(await next.locator('.fs-aa-meta').innerText(),scenario==='prep-conflict'?'Phase unknown':label);
    assert.equal(await bar.locator('[data-metric=reset]:visible').count(),0);
    assert.match(await bar.locator('.fs-top-plan:visible').innerText(),/Starts in/);
