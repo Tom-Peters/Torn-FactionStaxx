@@ -391,3 +391,13 @@ The compact strip distinguishes the primary page link, chain save, possible reta
 The existing Vibrate for new retaliation setting defaults off. A new eligible War opportunity can request a short double pulse while this verified member has a visible focused page. The first snapshot after opening or returning after a gap is quiet. A bounded local record suppresses repeated alerts. Vibration depends on browser and device support. A denied storage write or missing vibration capability never blocks navigation.
 
 Local mobile checks covered the three-player preview, changes after hiding a player, member controls and manual navigation with a stalled reservation. A simulated vibration interface received one pattern across a new opportunity and the next identical refresh. No physical device acceptance is claimed. Roll back to 0.8.75 at d2fd9188.
+
+### 0.8.77 · War reservations
+
+Balanced with Online first or Offline first uses one soft preference per activity group from CoreStaxx. Assignments, activity, repeated attacks, allocation and personal safety filters keep their priority. The service sees no member FF. Easy, Respect, Any activity and old boards retain their previous ordering.
+
+An idle attack page can show a teammate reservation from the latest authenticated board. The ordinary Attack Next button then offers Switch target for a ready, eligible alternative. No early substitute, automatic redirect, popup or fight action. A missing row or rejected request alone cannot identify a teammate. A claim that arrives after the snapshot may only appear on the next refresh. The warning clears on expiry, release observed on refresh or combat. A tap still opens the attack page before submitting any reservation.
+
+Synthetic comparison against 0.8.76 used 100 online members and 100 opponents for 12 rounds, changing activity and hospital availability, personal FF, losses and possible retaliations. Simultaneous requests contested 638 of 1,200 picks (previously 840). Groups of ten refreshing between groups contested 252 (previously 299). This is a stress fixture, not a live rate estimate. No duplicate active leases. Browser checks simulate manual switches with a stalled reservation. Physical Torn PDA acceptance is outstanding.
+
+Deploy CoreStaxx #275 first. Revert the installer to a1aaa57d if necessary.

@@ -31,7 +31,8 @@ async function setup(){
  window.PDA_httpPost=async(url,h,body)=>{
   const req=JSON.parse(body),at=Date.now();calls.push(req.action);
   if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',summary:{wins:2,losses:1,attempts:3,measured:3,earned:6},
-   rows:[456,457,458,459,460].map((n,i)=>({id:n,name:'Member '+n,online:i===1,until:i===2?at+9000:0,wins:0,losses:0,hits:1,retaliationUntil:i===0?at+120000:0}))});
+   claimed:sessionStorage.getItem('collision')?[{id:456,until:at+28000}]:[],
+   rows:[456,457,458,459,460].filter(n=>n!==456||!sessionStorage.getItem('collision')).map((n,i)=>({id:n,name:'Member '+n,online:n===457,until:n===458?at+9000:0,wins:0,losses:0,hits:1,retaliationUntil:n===456?at+120000:0}))});
   if(req.action==='list')return res({actorId:id,mode:req.mode,at,candidates:[{id:456,observedAt:at-1000,level:20,lastActionAt:at-(req.mode==='chain'?25:1)*86400000}],pool:{page:0,total:1,recent:1,oldest:at-1000,latest:at-1000}});
   if(req.action==='war-pick'){sessionStorage.setItem('fixture-lease',String(req.target));return new Promise(()=>{});}
   return res({});
@@ -108,6 +109,20 @@ async function setup(){
   await retal.tap();
   await page.waitForURL('**/loader.php?sid=attack&user2ID=456',{timeout:1500});
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('fixture-lease')),'456');
+  await page.evaluate(()=>{
+   sessionStorage.setItem('collision','1');
+   document.querySelector('#attack-root').innerHTML='<button class="torn-btn" style="margin-top:320px">Start Fight</button>';
+  });
+  await load();
+  await bar.locator('.fs-aa-war-conflict').filter({hasText:'Teammate reserved #456'}).waitFor();
+  await next.filter({hasText:'Switch target'}).waitFor();
+  assert.match(await next.innerText(),/#459/);
+  assert.equal(await page.evaluate(()=>calls.includes('war-pick')),false);
+  assert.ok(page.url().endsWith('user2ID=456'));
+  await next.tap();
+  await page.waitForURL('**/loader.php?sid=attack&user2ID=459',{timeout:1500});
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('fixture-lease')),'459');
+  console.log('PASS destination reservation warning and one manual switch');
   assert.deepEqual(errors,[]);
   console.log('PASS War kickoff, advisory Hold, Mug across reload, zero energy, manual open, active fight, finish and backup');
  }catch(e){console.log(errors,await page.evaluate(()=>[window.calls,document.querySelector('#factionstaxx-status-host')?.innerText?.slice(0,300)]));throw e;}

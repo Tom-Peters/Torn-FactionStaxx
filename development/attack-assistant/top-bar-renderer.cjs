@@ -22,6 +22,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const warLine=node('div','fs-aa-war-line',root);warLine.hidden=true;
  const notice=node('span','fs-aa-war-warning',warLine);
  const detail=node('span','fs-aa-war-detail',warLine);
+ const conflict=node('span','fs-aa-war-conflict',warLine);
+ conflict.hidden=true;conflict.setAttribute('role','status');
  const early=button(warLine,'fs-aa-war-early','Open releasing opponent');
  const lineup=node('div','fs-aa-lineup',menu);
  lineup.hidden=true;lineup.setAttribute('role','list');lineup.setAttribute('aria-label','Next opponents');
@@ -368,13 +370,19 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   early.hidden=!w?.early||!w.ready.length;early.disabled=!w?.safe;
   early.textContent=w?.early?'Open '+w.seconds+'s':'';
   detail.textContent=w?.current?'Suggest '+w.current:w?.soon[0]?'Release '+w.seconds+'s / '+w.soon[0].name:w?.warning?'Order advisory':'';
+  conflict.hidden=!w?.contested;
+  const warningText=w?.contested?'Teammate reserved #'+w.contested:'';
+  if(conflict.textContent!==warningText)conflict.textContent=warningText;
+  detail.hidden=!!w?.contested;
   if(w?.mode==='war'){
+   if(w.contested){warLine.hidden=false;early.hidden=true;}
    if(w.retal&&!w.current){warLine.hidden=false;detail.textContent='Retal · '+w.retal.name+' · FF '+w.retal.ff.toFixed(2)+' · '+w.retal.remaining+'s';}
    nextIcon.hidden=true;
-   label.textContent=w.active?'Fighting':!w.safe?'Checking fight':t?t.until?'Open in advance':'Attack Next':'War';
+   label.textContent=w.active?'Fighting':!w.safe?'Checking fight':t?w.contested?'Switch target':t.until?'Open in advance':'Attack Next':w.contested?'No alternative':'War';
    meta.textContent=t?'FF '+t.ff.toFixed(2)+' · '+(t.online?'Online':'Offline'):w.reason;
    preview.hidden=false;
    preview.textContent=t?t.name+' · '+w.ready.length+' ready · '+t.wins+'W / '+t.losses+'L · '+t.finish:w.reason;
+   if(w.contested&&t)meta.textContent='#'+t.id+' · FF '+t.ff.toFixed(2);
    options.get('strategy').textContent=w.config.strategy;
    options.get('activity').textContent=w.config.activity;
    options.get('lead').textContent=w.config.lead?'Open '+w.config.lead+'s early':'Early open off';
