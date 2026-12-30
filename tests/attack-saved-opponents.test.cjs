@@ -274,3 +274,32 @@ test('wide queues use one request, enforce FF and change strategy without anothe
   s.now+=60001;assert.deepEqual(queue(),[]);
  }
 });
+test('per-25E estimates require personal samples and include zero-dollar mugs',()=>{
+ const {s,rows,mine,mugs,attacks}=member(11);
+ mugs.records=[10000,0,20000].map((money_mugged,i)=>({...mugs.records[0],id:'m'+i,data:{defender:32,money_mugged}}));
+ const get=()=>rankSavedOpponents(rows,s,mine,attacks,mugs).rows.find(x=>x.id===32);
+ assert.equal(get().per25,null);
+ attacks.records=['Mugged','Lost','Mugged'].map((result,i)=>({...attacks.records[0],id:i+1,result}));
+ assert.equal(get().per25,6000);mugs.actorId=12;assert.equal(get().per25,null);
+});
+test('favourites cannot add unverified targets and urgent chain ignores saved ordering for one choice',async()=>{
+ const {s,mine}=member(11,'chain');
+ Object.assign(s,{auth:'x'.repeat(64),pageToken:'p',revision:1,foreground:true,enabled:true,authorizationAt:now});
+ s.preferences.modes.chain.queueSize=5;
+ const storage=new Map(),opened=[];
+ const list=createSavedOpponents({readContext:()=>s,sortIO:{read:k=>storage.get(k),write:(k,v)=>storage.set(k,v)},
+  request:async()=>({actorId:11,at:now,mode:'chain',pool:{page:0,total:3,recent:3,oldest:now,latest:now},
+   candidates:[31,32,33].map(id=>({id,level:90,observedAt:now,lastActionAt:now-30*86400000}))}),
+  rankPersonal:async rows=>({...rankSavedOpponents(rows,s,mine),live:()=>true}),openPage:id=>{opened.push(id);return true;}});
+ await list.best(11,'chain',()=>true,()=>{});
+ assert.equal(list.star(11,'chain',999,false),false);
+ assert.ok(list.star(11,'chain',32,false));assert.equal(list.stars(12,'chain'),null);
+ for(let i=0;i<3;i++)list.priority(11,'chain',true);
+ const first=urgent=>list.queue(11,'chain',[],null,null,urgent)[0].id;
+ assert.equal(first(false),32);assert.equal(first(true),31);assert.equal(first(false),32);
+ assert.equal(list.openQueued(11,'chain',32,[],null,true),false);
+ assert.equal(list.openQueued(11,'chain',31,[],null,true),true);
+ assert.deepEqual(opened,[31]);assert.equal(first(false),32);
+ s.preferences.outsideTargets.blacklist='32';assert.equal(first(false),33);
+ assert.ok(list.star(11,'chain',32,true));assert.deepEqual(list.stars(11,'chain'),[]);
+});

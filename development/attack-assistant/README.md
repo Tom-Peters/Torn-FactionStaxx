@@ -373,3 +373,13 @@ The War menu shows the member's logged wins, losses and respect against the curr
 Chain and Mug default to 20 prepared targets (up to 50). Existing explicit sizes carry over. Above 25, the initial queue can use a single wider read. Counts depend on eligible candidates and personal FF. The first 50 correspond to pages 1 and 2 in a large dashboard. The mode menu cycles each queue's priority on this device. Easy wins prefers lower FF. Balanced and Higher FF are Chain choices. Payout and Recent activity are Mug choices. Use Rank for me for private payout and fight history. A priority change never starts a provider request or opens an attack.
 
 Release the compatible service before the installer. Retain the expanded setting validator during client rollback. Restore any explicit queue sizes above five to a supported value before reverting to 0.8.73. Rollback installer baseline d4370223. Manual PDA verification remains open.
+
+## 0.8.75 candidate
+
+War mode shows a separate possible retaliation for a ready opponent with an unexpired five-minute window, fresh status, personal FF within both sets of limits and no conflicting exclusions. A recorded successful reply ends the recommendation. The earliest eligible deadline appears first. The tap rechecks the displayed target, dispatches a manual page link before the advisory reservation and suggests Hospitalise. No automatic gameplay. This depends on the service update. Collection lag can affect availability.
+
+Chain uses the lowest eligible FF while an observed active timer is below 60 seconds. It leaves the previous ordering intact and does not relax exclusions. Outside war, this relies on a visible native timer on the member's own faction page. There is no extra polling.
+
+Use the Chain or Mug dropdown to save or remove the current player and manage up to 100 personal favourites on this device. Favourites priority promotes eligible players already in the current candidate batch. Use Rank for me in Mug for an estimate per 25E. It requires three personal fights and three payout records against the player within 90 days. It multiplies average proceeds including zeroes by the smoothed personal win estimate. Raw history stays private.
+
+Mobile coverage includes retal expiry and manual navigation, saved favourites across reload, removal and a 60 to 59 second chain transition with reset. The installer rollback is 0.8.74 at 92f98285. Physical Torn PDA verification remains open.

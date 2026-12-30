@@ -141,18 +141,26 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   for(const r of trail)if(fresh(r?.at,s.now,60000))blocked.add(r.id);
   for(const r of skips)if(r.actorId===actor&&r.mode==='war'&&r.until>s.now)blocked.add(r.targetId);
   const {ready,soon}=rankWar(board.rows,f.rows,{...s,order:warning},config,blocked);
+  // Retal is a separate, expiring manual option. Never switch the main button.
+  const rp=s.preferences.modes.retaliation;
+  const retal=rp&&safe&&fresh(board.observed,s.now,120000)?ready.filter(t=>
+   Number.isSafeInteger(t.retaliationUntil)&&s.now<t.retaliationUntil&&t.retaliationUntil<=board.at+300000&&
+   t.ff>=rp.minFF&&t.ff<=rp.maxFF&&(t.ff<=2||rp.allowHard)&&
+   (!(t.losses||t.previousLoss)||rp.allowRecentLoss)&&
+   !skips.some(r=>r.actorId===actor&&r.mode==='retaliation'&&r.targetId===t.id&&r.until>s.now)
+  ).sort((a,b)=>a.retaliationUntil-b.retaliationUntil||a.ff-b.ff)[0]:null;
   const seconds=soon.length?Math.ceil((soon[0].until-s.now)/1000):0;
   const early=seconds&&seconds<=config.lead?soon[0]:null;
-  return {...base,ready,soon,seconds,early,target:ready[0]||early,reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
+  return {...base,ready,soon,seconds,early,retal:retal?{...retal,remaining:Math.ceil((retal.retaliationUntil-s.now)/1000)}:null,target:ready[0]||early,reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
  }
- function open(actor,target,skips,war,early=false){
-  const v=view(actor,skips),s=sync(),pick=early?v?.early:v?.target;
+ function open(actor,target,skips,war,early=false,retaliation=false){
+  const v=view(actor,skips),s=sync(),pick=retaliation?v?.retal:early?v?.early:v?.target;
   if(!s||!v?.safe||s.warId!==war||mode!=='war'||!id(target)||pick?.id!==target||s.now-lastOpen<1500)return false;
   const token=owner;
   // Dispatch the browser navigation first. Never await the claim or retry a click.
   if(!openPage(target,actor))return false;
   lastOpen=s.now;
-  const item={id:target,at:s.now,finish:pick.finish};
+  const item={id:target,at:s.now,finish:retaliation?'Hospitalise':pick.finish};
   try{item.ticket=io.ticket();}catch{}
   trail=[...trail.slice(-24),item];set(slot(s,'trail'),{war:s.warId,rows:trail},true);
   if(item.ticket)try{void send(s,'war-pick',{target,ticket:item.ticket},()=>live(s,token)).catch(()=>{});}catch{}

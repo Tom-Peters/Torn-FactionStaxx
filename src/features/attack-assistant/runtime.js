@@ -13,11 +13,24 @@ function createAttackController(d){
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const report=x=>{try{onStatus(x);}catch{}};
  function read(){if(!context||destroyed)return null;const s=readSnapshot();return s?.actor?.id===context.actorId&&s.pageToken===context.pageToken?s:null;}
+ function lowChain(s){
+  const c=s.chain;
+  if(c?.active===true&&c.actorId===s.actor.id&&c.at<=s.now&&s.now-c.at<s.limits?.chainMs&&
+   Number.isSafeInteger(c.endsAt)&&c.endsAt>s.now)return c.endsAt-s.now<60000;
+  try{
+   const n=savedOpponents?.nativeChain?.(s.now);
+   return !!(n?.source==='native'&&n.count>0&&n.cooldown===0&&n.remaining>0&&n.remaining<60);
+  }catch{return false;}
+ }
  function model(s){
   const view=topBarModel(commandStrip===true?{...s,separateRetaliation:true}:s,buildPlan),chainSave=chainSaveModel(s,buildPlan),layout=compactLayout({...s.measurement,chainSave});
   const war=commandStrip&&trustedActions&&s.coreOutside?savedOpponents?.warQueue?.view(s.actor.id,s.skips):null;
   if(war){
    const t=war.target;
+   if(war.mode==='war'){
+    const r=war.retal;
+    view.retaliation=r?{targetId:r.id,war:war.war,queueMode:'retaliation',canOpen:true,ff:r.ff,remaining:r.remaining,name:r.name}:null;
+   }
    Object.assign(view,{warInfo:war,mode:war.mode,queueMode:war.mode,targetId:t?.id??null,
     canOpen:!!t&&war.safe,canSkip:!!t,count:war.ready.length,ff:t?.ff??null,
     state:war.active?'fighting':t&&war.safe?'ready':'checking',reason:t?'Torn checks availability':war.reason});
@@ -32,14 +45,16 @@ function createAttackController(d){
   }
   if(commandStrip&&trustedActions&&s.coreOutside&&(s.war?.active===false||war)&&['chain','mug'].includes(view.mode)){
    view.queueSort=savedOpponents?.priority?.(s.actor.id,view.mode);
-   const list=savedOpponents?.queue?.(s.actor.id,view.mode,s.skips,s.fight?.targetId);
+   view.urgent=view.mode==='chain'&&lowChain(s);
+   view.stars=savedOpponents?.stars?.(s.actor.id,view.mode);
+   const list=savedOpponents?.queue?.(s.actor.id,view.mode,s.skips,s.fight?.targetId,undefined,view.urgent);
    const first=list?.[0];
    if(first){
     hint=null;
     const fight=s.fight;
     const ready=!fight?s.navigationOnly===true:fight.actorId===s.actor.id&&fight.at<=s.now&&
      s.now-fight.at<=s.limits.fightMs&&['idle','finished'].includes(fight.state);
-    Object.assign(view,{queued:true,targetId:first.id,queueMode:view.mode,count:list.length,ff:first.value,
+    Object.assign(view,{queued:true,per25:first.per25,targetId:first.id,queueMode:view.mode,count:list.length,ff:first.value,
      preview:{level:first.level,age:first.days?first.days+'d':'<1d'},canSkip:true,canOpen:ready,
      state:ready?'ready':fight?.state==='active'?'fighting':'checking',reason:'Torn checks availability'});
    }
@@ -161,6 +176,11 @@ function createAttackController(d){
   try{
    const s=read();if(!s)return false;const m=model(s);if(!m.presentation.visible||m.layout?.placement==='hidden')return false;
    const war=m.view.warInfo;
+   if(a.kind==='star'&&a.mode===m.view.mode&&m.view.stars){
+    if(!a.remove&&(!m.view.queued||m.view.targetId!==a.targetId))return false;
+    const ok=savedOpponents.star(a.actorId,a.mode,a.targetId,a.remove===true);
+    refresh();return ok;
+   }
    if(a.kind==='queue-sort'&&a.mode===m.view.mode&&m.view.queueSort){
     const ok=savedOpponents.priority(a.actorId,a.mode,true);
     refresh();return !!ok;
@@ -177,6 +197,10 @@ function createAttackController(d){
     const ok=['strategy','lead','activity'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
     refresh();return ok;
    }
+   if(a.kind==='war-retal'){
+    if(!war?.safe||a.war!==war.war||war.mode!=='war'||a.source!=='next'||a.targetId!==war.retal?.id)return false;
+    return savedOpponents.warQueue.open(a.actorId,a.targetId,s.skips,a.war,false,true);
+   }
    if(a.kind==='war-open'){
     if(!war||a.war!==war.war||a.mode!=='war'||war.mode!=='war'||!war.safe||a.source!=='next')return false;
     return savedOpponents.warQueue.open(a.actorId,a.targetId,s.skips,a.war,a.early===true);
@@ -185,7 +209,7 @@ function createAttackController(d){
    if(a.kind==='queued-open'){
     if(!m.view.queued||!m.presentation.canOpen||!m.view.canOpen||a.source!=='next'||
        a.mode!==m.view.mode||a.targetId!==m.view.targetId)return false;
-    const opened=savedOpponents.openQueued(a.actorId,a.mode,a.targetId,s.skips,s.fight?.targetId);
+    const opened=savedOpponents.openQueued(a.actorId,a.mode,a.targetId,s.skips,s.fight?.targetId,m.view.urgent);
     if(opened)report('NAVIGATION_DISPATCHED');
     return opened;
    }
@@ -936,7 +960,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   node('span','fs-aa-target-caption',targets).textContent='Targets';
  }
  const save=button(group,'fs-aa-save','Chain Save: outside ranked war hit');icon(save,'link');const saveText=node('span','fs-aa-save-label',save);saveText.textContent=commandStrip===true?'Save Chain':'Save';
- const retaliation=commandStrip===true?button(group,'fs-aa-retal','Retaliation'):null;if(retaliation){icon(retaliation,'hospital');const label=node('span','fs-aa-retal-label',retaliation);label.textContent='Retal';retaliation.hidden=true;retaliation.disabled=true;}
+ const retaliation=commandStrip===true?button(group,'fs-aa-retal','Retaliation'):null;let retalLabel;if(retaliation){icon(retaliation,'hospital');retalLabel=node('span','fs-aa-retal-label',retaliation);retalLabel.textContent='Retal';retaliation.hidden=true;retaliation.disabled=true;}
  const drop=button(group,'fs-aa-drop','Attack modes and settings');icon(drop,'down');drop.setAttribute('aria-expanded','false');const dropMode=commandStrip===true?node('span','fs-aa-current-mode',drop):null;
  const warLine=node('div','fs-aa-war-line',root);warLine.hidden=true;
  const notice=node('span','fs-aa-war-warning',warLine);
@@ -955,6 +979,44 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const menuSkipSave=button(menu,'fs-aa-menu-action','Skip Chain Save opponent');menuSkipSave.textContent='Skip Chain Save opponent';
  const sortOutside=button(menu,'fs-aa-menu-action fs-aa-queue-sort','Queue priority');
  sortOutside.hidden=true;
+ const star=button(menu,'fs-aa-menu-action fs-aa-star','Favourite opponent');
+ const favourites=button(menu,'fs-aa-menu-action fs-aa-favourites','Personal favourites');
+ const savedStars=node('div','fs-aa-menu-heading fs-aa-stars',menu);
+ let starsOpen=false,starKey='';
+ star.hidden=favourites.hidden=savedStars.hidden=true;
+ function renderStars(view,actor){
+  const list=view.stars||[];
+  star.hidden=!view.queued||!view.stars;
+  const chosen=list.includes(view.targetId);
+  star.textContent=(chosen?'\u2605 Remove #':'\u2606 Save #')+view.targetId;
+  star.setAttribute('aria-label',star.textContent+' '+(chosen?'from':'to')+' favourites');
+  star.disabled=!chosen&&list.length>=100;
+  favourites.hidden=!view.stars;
+  favourites.textContent='Favourites ('+list.length+')';
+  savedStars.hidden=!starsOpen||!view.stars;
+  favourites.setAttribute('aria-expanded',String(!savedStars.hidden));
+  const key=actor+'|'+view.mode+'|'+list.join(',');
+  if(key===starKey)return;
+  starKey=key;savedStars.replaceChildren();
+  node('div','fs-aa-menu-note',savedStars).textContent='On this device \u00b7 Choose Favourites priority to put eligible saved players first. Up to 100.';
+  for(const targetId of list){
+   const b=button(savedStars,'fs-aa-menu-action','Remove #'+targetId+' from favourites');
+   b.textContent='Remove #'+targetId;
+   b.addEventListener('click',e=>{
+    if(trusted(e)&&!destroyed&&opened&&!root.hidden&&!savedStars.hidden&&key===starKey&&actor===current?.actorId)
+     onAction({kind:'star',actorId:actor,mode:view.mode,targetId,remove:true});
+   });
+  }
+ }
+ star.addEventListener('click',e=>{
+  if(!trusted(e)||destroyed||!opened||root.hidden||star.hidden||star.disabled||!current?.view?.queued)return;
+  const v=current.view;
+  onAction({kind:'star',actorId:current.actorId,mode:v.mode,targetId:v.targetId,remove:v.stars.includes(v.targetId)});
+ });
+ favourites.addEventListener('click',e=>{
+  if(!trusted(e)||destroyed||!opened||root.hidden||favourites.hidden||!current)return;
+  starsOpen=!starsOpen;renderStars(current.view,current.actorId);
+ });
  const saved=savedOpponents?button(menu,'fs-aa-menu-action fs-aa-enemies','Saved enemies'):null;
  const panel=saved?node('div','fs-aa-menu-heading fs-aa-enemy-list',menu):null;
  let showing=null,painted;
@@ -1038,7 +1100,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
       (mode==='mug'?(ranked.proceeds?' \u00b7 average mug':' \u00b7 mug log unavailable'):'')+
       (rows.some(r=>r.value===null)?' \u00b7 missing FF needs a check':'');
      if(ranked.history)node('div','fs-aa-menu-note',panel).textContent='Win estimate from 3+ personal fights in 90 days.'+
-      (mode==='mug'?' Repeat payout means at least 2 in 3 mugs paid, over 3+ mugs.':'');
+      (mode==='mug'?' Per 25E uses your average payout including zeroes \u00d7 estimated win chance. Needs 3+ fights and 3+ mugs. Repeat payout means at least 2 in 3 paid.':'');
     }else{
      const order=button(panel,'fs-aa-menu-action fs-aa-enemy-rank','Rank for me');
      order.textContent='Rank for me';
@@ -1059,6 +1121,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
     const detail=ranked?' \u00b7 '+(row.value===null?'FF pending':'FF '+row.value.toFixed(2))+(row.outside?' \u00b7 outside filters':'')+
      (row.win?' \u00b7 won':'')+(row.average!==null?' \u00b7 avg $'+row.average.toLocaleString('en-US'):'')+
      (row.chance!=null?' \u00b7 Est. '+row.chance+'% win ('+row.wins+'/'+row.fightsSeen+')':ranked.history?' \u00b7 Too few fights':'')+
+     (Number.isFinite(row.per25)?' \u00b7 Est. $'+row.per25.toLocaleString('en-US')+' / 25E':'')+
      (row.mugCount?' \u00b7 '+row.paid+'/'+row.mugCount+' paid'+(row.repeat?' \u00b7 Repeat payout \u00b7 typical $'+row.typical.toLocaleString('en-US'):''):''):' \u00b7 checked '+(row.minutes?row.minutes+'m':'<1m')+' ago';
     const label='#'+row.id+' \u00b7 L'+row.level+' \u00b7 '+(row.days?row.days+'d':'<1d')+' inactive'+detail;
     const b=button(panel,'fs-aa-menu-action fs-aa-enemy','Check '+label);b.textContent=label;b.disabled=row.outside===true;
@@ -1094,7 +1157,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  let current=null,destroyed=false,opened=false;
  const trusted=e=>trustedActions!==true||e?.isTrusted===true;
  const positive=v=>Number.isSafeInteger(v)&&v>0;
- function close(restore=false){hideList();opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
+ function close(restore=false){starsOpen=false;savedStars.hidden=true;hideList();opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
  function toggle(){if(destroyed||root.hidden)return;if(showing?.direct)close(false);if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[saved,menuNext,menuSave,menuSkip,menuSkipSave,...modeButtons.values(),settings].find(b=>b&&!b.hidden&&!b.disabled);first?.focus();}
  function emit(kind,source,button,event){
   if(!trusted(event))return;
@@ -1134,7 +1197,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  });
  next.addEventListener('click',e=>emit('open','next',next,e));
  save.addEventListener('click',e=>emit('open','chain-save',save,e));
- retaliation?.addEventListener('click',e=>{if(!trusted(e))return;const r=current?.retaliation;if(destroyed||root.hidden||retaliation.hidden||retaliation.disabled||!positive(current?.actorId)||r?.canOpen!==true||r.queueMode!=='retaliation'||!positive(r.targetId))return;close(false);onAction({kind:'open',source:'next',actorId:current.actorId,targetId:r.targetId,mode:'retaliation'});});
+ retaliation?.addEventListener('click',e=>{if(!trusted(e))return;const r=current?.retaliation;if(destroyed||root.hidden||retaliation.hidden||retaliation.disabled||!positive(current?.actorId)||r?.canOpen!==true||r.queueMode!=='retaliation'||!positive(r.targetId))return;close(false);onAction({...(r.war?{kind:'war-retal',war:r.war}:{kind:'open'}),source:'next',actorId:current.actorId,targetId:r.targetId,mode:'retaliation'});});
  drop.addEventListener('click',toggle);
  menuNext.addEventListener('click',e=>emit('open','next',menuNext,e));
  menuSave.addEventListener('click',e=>emit('open','chain-save',menuSave,e));
@@ -1155,7 +1218,9 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(root.hidden)return;
   updateList();
   const split=l?.placement==='split';next.hidden=!split;save.hidden=!split||(commandStrip!==true&&(l?.inlineSave!==true||cs?.visible!==true));
-  if(retaliation){const available=split&&r?.canOpen===true&&r.queueMode==='retaliation'&&positive(r.targetId)&&Number.isFinite(r.ff);retaliation.hidden=!available;retaliation.disabled=!available;retaliation.title=available?'Retaliation, FF '+r.ff.toFixed(2)+'; hospitalise manually':'Retaliation unavailable';retaliation.setAttribute('aria-label',retaliation.title);}
+  if(retaliation){const available=split&&r?.canOpen===true&&r.queueMode==='retaliation'&&positive(r.targetId)&&Number.isFinite(r.ff);retaliation.hidden=!available;retaliation.disabled=!available;retaliation.title=available?'Retaliation, FF '+r.ff.toFixed(2)+'; hospitalise manually':'Retaliation unavailable';retalLabel.textContent=available&&r.war?'Retal '+r.remaining+'s':'Retal';
+   if(available&&r.war)retaliation.title='Possible retaliation \u00b7 '+r.name+' \u00b7 FF '+r.ff.toFixed(2)+' \u00b7 '+r.remaining+'s \u00b7 Hospitalise manually';
+   retaliation.setAttribute('aria-label',retaliation.title);}
   const validNext=positive(view?.targetId)&&view?.canOpen===true&&p.canOpen===true;
   const validSave=cs?.visible===true&&positive(cs.targetId)&&cs.canOpen===true;
   next.disabled=menuNext.disabled=!validNext&&findNext!==true;save.disabled=menuSave.disabled=!validSave&&findSave!==true;
@@ -1204,6 +1269,9 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const w=view.warInfo,t=w?.target;
   root.setAttribute('data-war',w?'active':'none');
+  if(commandStrip)renderStars(view,actorId);
+  if(view.queued&&view.urgent){label.textContent=view.canOpen?'Easy win':label.textContent;preview.textContent+=' \u00b7 Under 60s \u00b7 Lowest FF';}
+  if(view.queued&&view.mode==='mug'&&Number.isFinite(view.per25))preview.textContent+=' \u00b7 Est. $'+view.per25.toLocaleString('en-US')+' / 25E';
   sortOutside.hidden=!view.queueSort;
   sortOutside.textContent=view.queueSort?'Priority \u00b7 '+view.queueSort+(view.queueSort==='Payout'?' \u00b7 Rank for me uses mug history':''):'';
   warOptions.hidden=!w||w.mode!=='war';
@@ -1213,6 +1281,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   early.textContent=w?.early?'Open '+w.seconds+'s':'';
   detail.textContent=w?.current?'Suggest '+w.current:w?.soon[0]?'Release '+w.seconds+'s / '+w.soon[0].name:w?.warning?'Order advisory':'';
   if(w?.mode==='war'){
+   if(w.retal&&!w.current){warLine.hidden=false;detail.textContent='Retal \u00b7 '+w.retal.name+' \u00b7 FF '+w.retal.ff.toFixed(2)+' \u00b7 '+w.retal.remaining+'s';}
    nextIcon.hidden=true;
    label.textContent=w.active?'Fighting':!w.safe?'Checking fight':t?t.until?'Open in advance':'Attack Next':'War';
    meta.textContent=t?'FF '+t.ff.toFixed(2)+' \u00b7 '+(t.online?'Online':'Offline'):w.reason;
@@ -3365,6 +3434,9 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
   const mugCount=m?.count??0,paid=m?.paid??0;
   const amounts=m?.values.slice().sort((a,b)=>a-b)??[];
   const typical=mugCount?amounts[Math.floor((mugCount-1)/2)]:null;
+  // Include zero payouts. Apply a personal win estimate only when both
+  // histories have enough observations. Never assume an unknown chance is 100%.
+  const per25=mode==='mug'&&chance!==null&&mugCount>=3?Math.round(average*(chance/100)):null;
   const repeat=mugCount>=3&&paid*3>=mugCount*2&&typical>0;
   const outside=value!==null&&(value<p.minFF||value>p.maxFF||value>2&&!p.allowHard);
   const tier=value===null?1:outside?2:0;
@@ -3373,7 +3445,7 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
   const payout=repeat?typical:Math.min(average??0,typical??0);
   const score=(history?(win?2:0)+(chance===null?0:(chance-50)/25):0)-
    (value??0)+(mode==='mug'?1/(1+days)+(repeat?2:0)+Math.min(4,Math.log10(1+(payout+Math.min(average??0,500000)*0.5)/1000)):0);
-  return {id:target,level,days,minutes,value,win,average,outside,tier,score,chance,fightsSeen,wins,mugCount,paid,typical,repeat,
+  return {id:target,level,days,minutes,value,win,average,outside,tier,score,chance,fightsSeen,wins,mugCount,paid,typical,repeat,per25,
    ...(value!==null?{ffUntil:Math.min(f.at+86400000,f.updatedAt+2419200000)}:{}),
    ...(outcomes.get(target)?.win===false?{loss:true}:{})};
  });
@@ -3383,8 +3455,26 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
 function createSavedOpponents({readContext,request,rankPersonal,queueCache,readTrail,writeTrail,currentTarget,openPage,sortIO}){
  // Saved hints are manual page links only. They never enter the live
  // evidence, reservation or game action paths.
- const sorts={chain:['Easy wins','Balanced','Higher FF'],mug:['Easy wins','Payout','Recent activity']};
- let ordering;
+ const sorts={chain:['Easy wins','Balanced','Higher FF','Favourites'],mug:['Easy wins','Payout','Recent activity','Favourites']};
+ let ordering,favourites;
+ function stars(actor,mode){
+  const s=context();if(!s||s.actorId!==actor||s.mode!==mode||!sortIO)return null;
+  if(!favourites){
+   let saved;
+   try{saved=sortIO.read('fs-aa-stars-'+actor);}catch{}
+   favourites=new Set(Array.isArray(saved)?saved.filter(n=>id(n)&&n!==actor).slice(0,100):[]);
+  }
+  return [...favourites];
+ }
+ function star(actor,mode,target,remove){
+  const ids=stars(actor,mode),s=context();
+  if(!s||!ids||!id(target)||target===actor)return false;
+  if(remove?!ids.includes(target):ids.length>=100||ids.includes(target)||!contains(actor,mode,target)||!ranking?.live())return false;
+  const next=remove?ids.filter(n=>n!==target):[...ids,target];
+  try{sortIO.write('fs-aa-stars-'+actor,next);}catch{return false;}
+  favourites=new Set(next);if(trail)trail.order=[];
+  return true;
+ }
  const key=s=>'fs-aa-order-'+s.actorId+'-'+s.mode;
  function priority(actor,mode,cycle=false){
   const s=context();
@@ -3410,7 +3500,7 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   try{s=readContext();}catch{}
   if(!s?.enabled||s.foreground!==true||!modeList.includes(s.mode)||!fresh(s.authorizationAt,s.now,60000))s=null;
   if(!same(s,owner)||s.phase!==owner.phase||s.schedule!==owner.schedule){
-   owner=s;ordering=null;trail=null;seen.clear();awaitingView=false;headerRead=null;headerDue=0;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
+   owner=s;ordering=null;favourites=null;trail=null;seen.clear();awaitingView=false;headerRead=null;headerDue=0;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
   }
   return s;
  }
@@ -3559,7 +3649,7 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   trail.recent=trail.recent.filter(r=>id(r?.id)&&fresh(r.at,s.now,300000));
   return trail;
  }
- function queue(actor,mode,skips=[],exclude,prefer){
+ function queue(actor,mode,skips=[],exclude,prefer,urgent=false){
   const s=context();
   if(!s||s.actorId!==actor||s.mode!==mode||!pool?.total||s.now>=expires||!ranking?.live())return [];
   const size=s.preferences.modes[mode].queueSize,p=s.preferences.outsideTargets??{};
@@ -3573,27 +3663,34 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
    const age=s.now-seen.get(r.id);
    return mode==='chain'?age>=(p.chainInactiveDays??21)*86400000:age<=(p.mugActiveDays??7)*86400000;
   });
-  const sort=priority(actor,mode);
+  const rush=urgent===true&&mode==='chain';
+  const sort=rush?'Easy wins':priority(actor,mode);
+  if(sort==='Favourites'){
+   const marked=new Set(stars(actor,mode));
+   eligible.sort((a,b)=>Number(marked.has(b.id))-Number(marked.has(a.id))||a.value-b.value);
+  }
   if(sort==='Easy wins')eligible.sort((a,b)=>a.value-b.value||b.score-a.score);
   if(sort==='Higher FF')eligible.sort((a,b)=>b.value-a.value);
   if(sort==='Recent activity')eligible.sort((a,b)=>seen.get(b.id)-seen.get(a.id));
   if(sort==='Payout')eligible.sort((a,b)=>Number(b.repeat)-Number(a.repeat)||(b.typical??0)-(a.typical??0)||b.score-a.score);
+  // An urgent chain temporarily supersedes even pinned and saved order.
+  if(rush)return eligible.slice(0,size);
   const ordered=new Set([prefer,...h.order]);
   const result=[...[...ordered].map(n=>eligible.find(r=>r.id===n)).filter(Boolean),
    ...eligible.filter(r=>!ordered.has(r.id))].slice(0,size);
   h.order=result.map(r=>r.id);
   return result;
  }
- function openQueued(actor,mode,target,skips,exclude){
-  const list=queue(actor,mode,skips,exclude),s=context();
+ function openQueued(actor,mode,target,skips,exclude,urgent=false){
+  const list=queue(actor,mode,skips,exclude,undefined,urgent),s=context();
   if(!s||!id(target)||list[0]?.id!==target||s.now-lastTap<1500||!openPage?.(target,actor))return false;
   lastTap=s.now;
   const h=history(s);
-  h.at=s.now;h.order.shift();h.recent.push({id:target,at:s.now});
+  h.at=s.now;h.order=h.order.filter(n=>n!==target);h.recent.push({id:target,at:s.now});
   try{writeTrail?.(h);}catch{}
   return true;
  }
- return Object.freeze({available,poll,contains,rank,best,total,warm,queue,openQueued,priority,batch:()=>batch,reading:()=>!!headerRead});
+ return Object.freeze({available,poll,contains,rank,best,total,warm,queue,openQueued,priority,stars,star,batch:()=>batch,reading:()=>!!headerRead});
 }
 // A preview uses search or a saved ID. Only fresh evidence from
 // CoreStaxx may enter the personal Fair Fight and claim pipeline.
@@ -4066,18 +4163,26 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   for(const r of trail)if(fresh(r?.at,s.now,60000))blocked.add(r.id);
   for(const r of skips)if(r.actorId===actor&&r.mode==='war'&&r.until>s.now)blocked.add(r.targetId);
   const {ready,soon}=rankWar(board.rows,f.rows,{...s,order:warning},config,blocked);
+  // Retal is a separate, expiring manual option. Never switch the main button.
+  const rp=s.preferences.modes.retaliation;
+  const retal=rp&&safe&&fresh(board.observed,s.now,120000)?ready.filter(t=>
+   Number.isSafeInteger(t.retaliationUntil)&&s.now<t.retaliationUntil&&t.retaliationUntil<=board.at+300000&&
+   t.ff>=rp.minFF&&t.ff<=rp.maxFF&&(t.ff<=2||rp.allowHard)&&
+   (!(t.losses||t.previousLoss)||rp.allowRecentLoss)&&
+   !skips.some(r=>r.actorId===actor&&r.mode==='retaliation'&&r.targetId===t.id&&r.until>s.now)
+  ).sort((a,b)=>a.retaliationUntil-b.retaliationUntil||a.ff-b.ff)[0]:null;
   const seconds=soon.length?Math.ceil((soon[0].until-s.now)/1000):0;
   const early=seconds&&seconds<=config.lead?soon[0]:null;
-  return {...base,ready,soon,seconds,early,target:ready[0]||early,reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
+  return {...base,ready,soon,seconds,early,retal:retal?{...retal,remaining:Math.ceil((retal.retaliationUntil-s.now)/1000)}:null,target:ready[0]||early,reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
  }
- function open(actor,target,skips,war,early=false){
-  const v=view(actor,skips),s=sync(),pick=early?v?.early:v?.target;
+ function open(actor,target,skips,war,early=false,retaliation=false){
+  const v=view(actor,skips),s=sync(),pick=retaliation?v?.retal:early?v?.early:v?.target;
   if(!s||!v?.safe||s.warId!==war||mode!=='war'||!id(target)||pick?.id!==target||s.now-lastOpen<1500)return false;
   const token=owner;
   // Dispatch the browser navigation first. Never await the claim or retry a click.
   if(!openPage(target,actor))return false;
   lastOpen=s.now;
-  const item={id:target,at:s.now,finish:pick.finish};
+  const item={id:target,at:s.now,finish:retaliation?'Hospitalise':pick.finish};
   try{item.ticket=io.ticket();}catch{}
   trail=[...trail.slice(-24),item];set(slot(s,'trail'),{war:s.warId,rows:trail},true);
   if(item.ticket)try{void send(s,'war-pick',{target,ticket:item.ticket},()=>live(s,token)).catch(()=>{});}catch{}
@@ -4364,7 +4469,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
     if(visible()&&canPrepare(actor,mode))entry.onNativeRefresh();
    });
   }
-  providerServices={...providerServices,...boundary,savedOpponents:{...savedOpponents,warQueue,warm,canPrepare,viewer,sameViewer:v=>!!v&&v===viewer()},
+  providerServices={...providerServices,...boundary,savedOpponents:{...savedOpponents,nativeChain:warIO?.nativeChain,warQueue,warm,canPrepare,viewer,sameViewer:v=>!!v&&v===viewer()},
    canFindOutside:mode=>usingPool(mode)||!!outsideContext(mode)||manualLookup(mode),
    findOutside:async({actorId,mode,signal,notice=()=>{},savedId,automatic=false,skips:omitted,excludeId,omit,onPick,locationOnly=false})=>{
     if(signal?.aborted)return false;

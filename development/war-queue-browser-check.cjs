@@ -31,7 +31,7 @@ async function setup(){
  window.PDA_httpPost=async(url,h,body)=>{
   const req=JSON.parse(body),at=Date.now();calls.push(req.action);
   if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',summary:{wins:2,losses:1,attempts:3,measured:3,earned:6},
-   rows:[456,457,458].map((n,i)=>({id:n,name:'Member '+n,online:i===1,until:i===2?at+9000:0,wins:0,losses:0,hits:1}))});
+   rows:[456,457,458].map((n,i)=>({id:n,name:'Member '+n,online:i===1,until:i===2?at+9000:0,wins:0,losses:0,hits:1,retaliationUntil:i===0?at+120000:0}))});
   if(req.action==='list')return res({actorId:id,mode:req.mode,at,candidates:[{id:456,observedAt:at-1000,level:20,lastActionAt:at-(req.mode==='chain'?25:1)*86400000}],pool:{page:0,total:1,recent:1,oldest:at-1000,latest:at-1000}});
   if(req.action==='war-pick'){sessionStorage.setItem('fixture-lease',String(req.target));return new Promise(()=>{});}
   return res({});
@@ -57,6 +57,9 @@ async function setup(){
   await next.filter({hasText:'Online'}).waitFor();
   assert.equal(await bar.locator('.fs-aa-war-warning').innerText(),'HOLD');
   assert(await next.isEnabled());
+  const retal=bar.locator('.fs-aa-retal');
+  await retal.waitFor();
+  assert.match(await retal.getAttribute('aria-label'),/Member 456/);
   await drop.tap();
   assert.match(await bar.locator('.fs-aa-war-summary').innerText(),/2W \/ 1L.*8.00 R/);
   await bar.locator('.fs-aa-war-hide').tap();
@@ -69,6 +72,15 @@ async function setup(){
   await next.filter({hasText:'Open Next'}).waitFor();
   assert.equal(await drop.innerText(),'Mug');
   await drop.tap();
+  const star=bar.locator('.fs-aa-star'),saved=bar.locator('.fs-aa-favourites');
+  await star.tap();
+  await saved.filter({hasText:'(1)'}).waitFor();
+  await page.reload();await load();
+  await next.filter({hasText:'Open Next'}).waitFor();
+  await drop.tap();await saved.tap();
+  await bar.locator('.fs-aa-stars button').filter({hasText:'Remove #456'}).tap();
+  await saved.filter({hasText:'(0)'}).waitFor();
+  await saved.tap();
   const sorting=bar.locator('.fs-aa-queue-sort');
   assert.match(await sorting.innerText(),/Easy wins/);
   await sorting.tap();
@@ -83,12 +95,15 @@ async function setup(){
   console.log('Navigation with a stalled reservation (ms)',Date.now()-start);
   await load();
   await next.filter({hasText:'Fighting'}).waitFor();
-  assert(await next.isDisabled());
+  assert(await next.isDisabled());assert(await retal.isHidden());
   assert.match(await bar.locator('.fs-aa-war-detail').innerText(),/Hospitalise/);
   await page.evaluate(()=>{document.querySelector('#attack-root').innerHTML='<div>The fight is over. <a href="/loader.php?sid=attackLog&ID=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">View Log</a></div>';});
   await next.filter({hasText:'Offline'}).waitFor();
   await page.waitForFunction(()=>calls.includes('war-finish'));
   assert(await next.isEnabled());
+  await retal.tap();
+  await page.waitForURL('**/loader.php?sid=attack&user2ID=456',{timeout:1500});
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('fixture-lease')),'456');
   assert.deepEqual(errors,[]);
   console.log('PASS War kickoff, advisory Hold, Mug across reload, zero energy, manual open, active fight, finish and backup');
  }catch(e){console.log(errors,await page.evaluate(()=>[window.calls,document.querySelector('#factionstaxx-status-host')?.innerText?.slice(0,300)]));throw e;}
