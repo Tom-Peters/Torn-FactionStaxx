@@ -49,7 +49,7 @@
   const mode=fsStatusLayoutMode(resume,now),phase=resume.phase||'unknown',war=['preparing','stacking','war'].includes(mode),layout=fsStatusLayout;
   fsStatusLayoutPhase(mode,phase);
   const controls=layout?.controls!==false;
-  const display=fsReadLocalHeaderDisplay(resume.id).mode;barHost.dataset.headerDisplay=display;fsHeaderStyleSelect.value=display;barHost.dataset.currentGym=String(location.pathname==='/gym.php');
+  const headerPrefs=fsReadLocalHeaderDisplay(resume.id);barHost.dataset.headerDisplay=headerPrefs.mode;fsHeaderStyleSelect.value=fsHeaderStyleChoice(headerPrefs);barHost.dataset.currentGym=String(location.pathname==='/gym.php');
   if(mode==='war'){
    const cached=fsPaintNavResume(now);
    if(!cached){

@@ -786,12 +786,18 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     }
    }
    if(scenario==='prep-old'){
+    const style=bar.locator('select.fs-header-style-select');
+    await page.evaluate(()=>{
+     const header=document.createElement('header');header.id='headerroot';
+     header.style.cssText='position:sticky;top:0;height:36px';
+     document.body.prepend(header);document.querySelector('#mainContent').style.minHeight='2500px';
+    });
     for(const width of [320,390,500]){
      await page.setViewportSize({width,height:850});
      const heights={};
-     for(const mode of ['full','compact','minimal']){
-      await bar.locator('select.fs-header-style-select').selectOption(mode);
-      await page.waitForFunction(m=>document.querySelector('#factionstaxx-status-host').dataset.headerDisplay===m,mode);
+     for(const mode of ['full','compact','static','minimal']){
+      await style.selectOption(mode);
+      await page.waitForFunction(m=>document.querySelector('#factionstaxx-status-host').dataset.headerDisplay===m,mode==='static'?'compact':mode);
       assert.equal(await bar.locator('[data-metric=reset]:visible').count(),0);
       assert.equal(await bar.locator('.fs-top-plan:visible').count(),1);
       for(const selector of ['.fs-command-drug','.fs-command-energy','.fs-aa-next','.fs-aa-save'])
@@ -803,8 +809,24 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
       assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       heights[mode]=await bar.evaluate(el=>el.offsetHeight);
      }
+     assert.equal(heights.static,heights.compact);
      assert.ok(heights.minimal<heights.compact&&heights.compact<=heights.full,JSON.stringify(heights));
     }
+    await style.selectOption('compact');
+    await page.waitForFunction(()=>document.querySelector('#factionstaxx-status-host').dataset.compactSticky==='true');
+    await style.selectOption('static');
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('fs-header-display-v1:123'))),{mode:'compact',sticky:false,chainWarning:90});
+    await page.evaluate(()=>scrollTo(0,800));
+    await page.waitForFunction(()=>document.querySelector('#factionstaxx-status-host').getBoundingClientRect().bottom<0);
+    assert.equal(await bar.getAttribute('data-compact-sticky'),null);
+    assert.equal(await style.inputValue(),'static');
+    await page.reload();
+    await load(scenario);
+    await bar.locator('select.fs-header-style-select:enabled').waitFor();
+    assert.equal(await style.inputValue(),'static');
+    assert.equal(await bar.getAttribute('data-header-display'),'compact');
+    await style.selectOption('compact');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('fs-header-display-v1:123')).sticky),true);
    }
    await page.evaluate(()=>window.releaseCache?.());
   }

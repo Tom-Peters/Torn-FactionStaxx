@@ -13,9 +13,25 @@ const fsWarCompetitionPosition=button('',barMain,()=>openCompetitionLeaderboardF
 // Same account-local preference as Appearance settings. No extra network read.
 const fsHeaderStyleSelect=make('select',null,bar,'fs-header-style-select');
 fsHeaderStyleSelect.setAttribute('aria-label','Header style');fsHeaderStyleSelect.title='Header style';
-for(const [value,label] of [['full','Full'],['compact','Compact'],['minimal','Minimal']]){const option=make('option',label,fsHeaderStyleSelect);option.value=value;}
+for(const [value,label] of [['full','Full'],['compact','Compact'],['static','Static'],['minimal','Minimal']]){const option=make('option',label,fsHeaderStyleSelect);option.value=value;}
 fsHeaderStyleSelect.value='compact';fsHeaderStyleSelect.disabled=true;
-fsHeaderStyleSelect.onchange=()=>{if(barResuming||!statusBarAllowed()){fsHeaderStyleSelect.value=fsHeaderDisplayPrefs().mode;return;}const prior=fsHeaderDisplayPrefs();if(fsSaveHeaderDisplayPrefs({...prior,mode:fsHeaderStyleSelect.value})){barHost.style.removeProperty('min-height');paintStatusBar();fsRefreshHeaderDisplaySettings();}else fsHeaderStyleSelect.value=prior.mode;};
+// Static is the existing unpinned compact layout, including for saved preferences.
+function fsHeaderStyleChoice(prefs){
+ return prefs.mode==='compact'&&!prefs.sticky?'static':prefs.mode;
+}
+fsHeaderStyleSelect.onchange=()=>{
+ const prior=fsHeaderDisplayPrefs(),choice=fsHeaderStyleSelect.value;
+ if(barResuming||!statusBarAllowed()){fsHeaderStyleSelect.value=fsHeaderStyleChoice(prior);return;}
+ const next={...prior,mode:choice};
+ if(choice==='static'||choice==='compact'){
+  next.mode='compact';
+  next.sticky=choice==='compact';
+ }
+ if(!fsSaveHeaderDisplayPrefs(next)){fsHeaderStyleSelect.value=fsHeaderStyleChoice(prior);return;}
+ barHost.style.removeProperty('min-height');
+ paintStatusBar();
+ fsRefreshHeaderDisplaySettings();
+};
 const barData=make('div',null,barHost,'fs-top-data');
 const barValues={};
 for(const [key,label] of [['drug','Drug cooldown'],['objectives','Objectives'],['reset','Daily reset']]){
