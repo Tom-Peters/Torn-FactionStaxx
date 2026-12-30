@@ -773,7 +773,14 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
      assert.ok(await next.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),scenario+' preview at '+width);
     }
     await bar.locator('.fs-aa-drop').tap();
-    assert.equal(await bar.locator('.fs-aa-preview:visible').innerText(),preview);
+    if(ffCase==='auto'){
+     const rows=bar.locator('.fs-aa-lineup-row:visible');
+     assert.equal(await rows.count(),1);
+     assert.equal(await rows.locator('.fs-aa-person').innerText(),'#456');
+     assert.equal(await rows.locator('.fs-aa-estimate').innerText(),'FF 1.40');
+     assert.equal(await rows.locator('.fs-aa-status').innerText(),'L47');
+     assert.equal(await rows.locator('.fs-aa-hint').innerText(),age+' ago');
+    }else assert.equal(await bar.locator('.fs-aa-preview:visible').innerText(),preview);
     await bar.locator('.fs-aa-drop').tap();
     await page.evaluate(()=>{
      document.querySelector('#gymroot .gym-info span').textContent='10';

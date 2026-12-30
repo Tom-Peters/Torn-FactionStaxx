@@ -31,7 +31,7 @@ async function setup(){
  window.PDA_httpPost=async(url,h,body)=>{
   const req=JSON.parse(body),at=Date.now();calls.push(req.action);
   if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',summary:{wins:2,losses:1,attempts:3,measured:3,earned:6},
-   rows:[456,457,458].map((n,i)=>({id:n,name:'Member '+n,online:i===1,until:i===2?at+9000:0,wins:0,losses:0,hits:1,retaliationUntil:i===0?at+120000:0}))});
+   rows:[456,457,458,459,460].map((n,i)=>({id:n,name:'Member '+n,online:i===1,until:i===2?at+9000:0,wins:0,losses:0,hits:1,retaliationUntil:i===0?at+120000:0}))});
   if(req.action==='list')return res({actorId:id,mode:req.mode,at,candidates:[{id:456,observedAt:at-1000,level:20,lastActionAt:at-(req.mode==='chain'?25:1)*86400000}],pool:{page:0,total:1,recent:1,oldest:at-1000,latest:at-1000}});
   if(req.action==='war-pick'){sessionStorage.setItem('fixture-lease',String(req.target));return new Promise(()=>{});}
   return res({});
@@ -61,9 +61,13 @@ async function setup(){
   await retal.waitFor();
   assert.match(await retal.getAttribute('aria-label'),/Member 456/);
   await drop.tap();
+  const lineup=bar.locator('.fs-aa-lineup-row:visible');
+  assert.deepEqual(await lineup.locator('.fs-aa-person').allTextContents(),['Member 457','Member 456','Member 459']);
+  assert.equal(await lineup.locator('button,a').count(),0);
   assert.match(await bar.locator('.fs-aa-war-summary').innerText(),/2W \/ 1L.*8.00 R/);
   await bar.locator('.fs-aa-war-hide').tap();
   await next.filter({hasText:'Offline'}).waitFor();
+  assert.deepEqual(await lineup.locator('.fs-aa-person').allTextContents(),['Member 456','Member 459','Member 460']);
   await bar.locator('.fs-aa-war-restore').tap();
   await next.filter({hasText:'Online'}).waitFor();
   await bar.getByText('Mug',{exact:true}).tap();

@@ -1,4 +1,5 @@
 'use strict';
+const {retaliationHaptic}=require('./top-bar-presentation.cjs');
 // Advisory page links only. Keep FF, settings and tab history private to the viewer.
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(t,n,ms)=>Number.isSafeInteger(t)&&t>0&&t<=n&&n-t<ms;
@@ -31,7 +32,8 @@ function rankWar(rows,ff,s,config,blocked){
  ready.sort(compare);soon.sort((a,b)=>a.until-b.until||compare(a,b));
  return {ready,soon};
 }
-function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage,page,refresh}){
+function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage,page,refresh,readSkips=()=>[]}){
+ let lastChecked=null;
  let muted=new Set(),owner=null,board=null,nextRead=0,op=null,config={},mode,trail=[],proof=null,ffDue=0,error='',lastOpen=0;
  const get=(key,tab=false)=>{try{return io.read(key,tab);}catch{return null;}};
  const set=(key,value,tab=false)=>{try{io.write(key,value,tab);}catch{}};
@@ -40,7 +42,7 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   const s=current();
   if(!s||!id(s.warId)||!id(s.opponentId)||!fresh(s.warAt,s.now,600000))return null;
   if(!owner||['actorId','warId','opponentId','auth','epoch','revision'].some(k=>owner[k]!==s[k])){
-   owner={...s};nextRead=ffDue=lastOpen=0;board=op=proof=null;error='';
+   owner={...s};lastChecked=null;nextRead=ffDue=lastOpen=0;board=op=proof=null;error='';
    const local=get(slot(s,'settings'))||{},saved=get(slot(s,'mode')),last=get(slot(s,'trail'),true);
    const hidden=get(slot(s,'hidden'));
    muted=new Set(hidden?.war===s.warId&&Array.isArray(hidden.ids)?hidden.ids.filter(id).slice(0,250):[]);
@@ -92,6 +94,25 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   void send(s,'war-finish',{target:item.id,ticket:item.ticket},()=>live(s,token)).catch(()=>{});
   nextRead=0;
  }
+ // The first successful snapshot sets a silent baseline. Later alerts require
+ // current eligibility, a focused page and durable deduplication before vibration.
+ function checkRetal(s){
+  if(mode!=='war'||!valid(board,s)||lastChecked===board.at)return;
+  const baseline=lastChecked===null||s.now-lastChecked>60000;
+  const r=view(s.actorId,readSkips())?.retal;
+  lastChecked=board.at;
+  if(!r)return;
+  const key=slot(s,'buzz'),actorId=s.actorId,targetId=r.id;
+  const opportunity={id:[s.warId,targetId,r.retaliationUntil].join('-'),actorId,targetId,verified:true,at:board.at,until:r.retaliationUntil};
+  const previous=io.read(key);
+  if(previous?.seen?.some(v=>v?.id===opportunity.id))return;
+  const {state,effect}=retaliationHaptic({now:s.now,actor:{id:actorId,authorized:true,authorizationAt:s.authorizationAt},
+   opportunity,preferences:s.preferences,baseline,previous,limits:{authorizationMs:60000,retaliationMs:60000},
+   view:{state:'ready',queueMode:'retaliation',icon:'hospital',targetId},capability:{foreground:s.foreground,vibration:typeof io.vibrate==='function'}});
+  if(!state?.seen.some(e=>e.id===opportunity.id))return;
+  io.write(key,state);
+  if(effect&&live(s,owner)&&io.read(key)?.seen?.some(e=>e.id===opportunity.id))io.vibrate(effect.pattern);
+ }
  async function tick(){
   const s=sync();if(!s)return;
   finish(s);
@@ -125,7 +146,7 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
     error=e?.status===429?'Retrying later':'Checking war';
     nextRead=s.now+30000;
    }
-  }finally{if(op===job){op=null;if(live(s,token))refresh();}}
+  }finally{if(op===job){op=null;if(live(s,token)){refresh();try{checkRetal(sync());}catch{}}}}
  }
  function view(actor,skips=[]){
   const s=sync();if(!s||actor!==s.actorId)return null;

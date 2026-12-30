@@ -12,9 +12,9 @@ function fixture(){
   openPage:t=>{calls.push('page '+t);return true;},request:async(route,method,auth,b,live)=>{
    assert(live());calls.push(b.action);
    if(b.action==='war-pick')return new Promise(()=>{});
-   return {at:now,observed:now,actorId:1,version:1,warId:21,opponentId:91,rows,order:'hold'};
+   return {at:s.now,observed:s.now,actorId:1,version:1,warId:21,opponentId:91,rows,order:'hold'};
   }});
- const q=make();return {q,make,s,f,screen,calls,rows,read:()=>q.view(1)};
+ const q=make();return {q,make,s,f,screen,calls,rows,io,read:()=>q.view(1)};
 }
 test('War defaults online, accepts prior wins over 2 and excludes losses and unknown FF',async()=>{
  const {q,read,f,s}=fixture();await q.tick();
@@ -88,4 +88,21 @@ test('a manual retal tap opens its exact page before reservation even at zero en
  assert.deepEqual(calls,['war-board','page 3','war-pick']);
  Object.assign(screen,{state:'active',target:3,ordinary:false});
  assert.equal(read().current,'Hospitalise');assert.equal(read().retal,null);
+});
+test('foreground retal only buzzes for a newly eligible window after opt-in, once across refresh and reload',async()=>{
+ const {q,make,s,io,rows,screen}=fixture(),pulses=[];
+ s.foreground=true;s.preferences.enabled=s.preferences.showTopBar=true;
+ s.preferences.modes.retaliation={minFF:1,maxFF:2};
+ io.vibrate=p=>pulses.push(p);
+ const tick=async(queue=q)=>{s.now+=15000;s.authorizationAt=s.now;await queue.tick();};
+ const hit=()=>{rows[1].retaliationUntil=s.now+290000;};
+ hit();await tick();
+ hit();await tick();assert.deepEqual(pulses,[]);
+ s.preferences.vibrateRetaliation=true;await tick();assert.deepEqual(pulses,[]);
+ hit();await tick();assert.deepEqual(pulses,[[120,70,120]]);
+ await tick();const retry=make();await tick(retry);await tick(retry);assert.equal(pulses.length,1);
+ hit();Object.assign(screen,{ordinary:false,state:'active'});await tick(retry);
+ assert.equal(pulses.length,1);screen.ordinary=true;screen.state='finished';
+ s.foreground=false;hit();await tick(retry);assert.equal(pulses.length,1);
+ s.foreground=true;io.write=()=>{throw Error('blocked');};hit();await tick(retry);assert.equal(pulses.length,1);
 });

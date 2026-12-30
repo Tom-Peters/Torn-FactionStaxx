@@ -29,6 +29,7 @@ function createAttackController(d){
    const t=war.target;
    if(war.mode==='war'){
     const r=war.retal;
+    view.lineup=war.ready.length?war.ready.slice(0,3):t?[t]:[];
     view.retaliation=r?{targetId:r.id,war:war.war,queueMode:'retaliation',canOpen:true,ff:r.ff,remaining:r.remaining,name:r.name}:null;
    }
    Object.assign(view,{warInfo:war,mode:war.mode,queueMode:war.mode,targetId:t?.id??null,
@@ -54,7 +55,7 @@ function createAttackController(d){
     const fight=s.fight;
     const ready=!fight?s.navigationOnly===true:fight.actorId===s.actor.id&&fight.at<=s.now&&
      s.now-fight.at<=s.limits.fightMs&&['idle','finished'].includes(fight.state);
-    Object.assign(view,{queued:true,per25:first.per25,targetId:first.id,queueMode:view.mode,count:list.length,ff:first.value,
+    Object.assign(view,{queued:true,lineup:list.slice(0,3),per25:first.per25,targetId:first.id,queueMode:view.mode,count:list.length,ff:first.value,
      preview:{level:first.level,age:first.days?first.days+'d':'<1d'},canSkip:true,canOpen:ready,
      state:ready?'ready':fight?.state==='active'?'fighting':'checking',reason:'Torn checks availability'});
    }
@@ -966,6 +967,35 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const notice=node('span','fs-aa-war-warning',warLine);
  const detail=node('span','fs-aa-war-detail',warLine);
  const early=button(warLine,'fs-aa-war-early','Open releasing opponent');
+ const lineup=node('div','fs-aa-lineup',menu);
+ lineup.hidden=true;lineup.setAttribute('role','list');lineup.setAttribute('aria-label','Next opponents');
+ const heading=node('div','fs-aa-lineup-head',lineup);
+ node('span','',heading).textContent='Up next';
+ const available=node('span','fs-aa-ready-count',heading);
+ const places=Array.from({length:3},(_,i)=>{
+  const row=node('div','fs-aa-lineup-row',lineup);row.setAttribute('role','listitem');
+  node('span','fs-aa-rank',row).textContent=String(i+1);
+  const person=node('strong','fs-aa-person',row);
+  const status=node('span','fs-aa-status',row),ff=node('span','fs-aa-estimate',row),note=node('span','fs-aa-hint',row);
+  return {row,person,status,ff,note};
+ });
+ function fillLineup(v){
+  const rows=v.lineup||[],war=v.mode==='war';
+  lineup.hidden=!commandStrip||!rows.length;
+  available.textContent=v.urgent?'Under 60s \u00b7 Easy wins':v.count+' '+(war?'ready':'queued');
+  for(const [i,place] of places.entries()){
+   const {row,person,status,ff,note}=place,t=rows[i];
+   row.hidden=!t;
+   if(!t){for(const cell of [person,status,ff,note])cell.textContent='';continue;}
+   const starred=v.stars?.includes(t.id);
+   person.textContent=war?t.name:(starred?'\u2605 ':'')+'#'+t.id;
+   person.title=war?t.name+' ['+t.id+']':'Level '+t.level;
+   status.textContent=war?t.until?'Soon':t.online?'Online':'Offline':'L'+t.level;
+   status.dataset.online=String(war&&t.online&&!t.until);
+   ff.textContent='FF '+(war?t.ff:t.value).toFixed(2);
+   note.textContent=war?t.finish:v.mode==='mug'&&Number.isFinite(t.per25)?'$'+t.per25.toLocaleString('en-US')+'/25E':(t.days?t.days+'d':'<1d')+' ago';
+  }
+ }
  const warOptions=node('div','fs-aa-menu-heading fs-aa-war-options',menu);warOptions.hidden=true;
  const options=new Map(['strategy','activity','lead'].map(k=>[k,button(warOptions,'fs-aa-menu-action',k)]));
  const summary=node('div','fs-aa-menu-note fs-aa-war-summary',warOptions);
@@ -1149,16 +1179,16 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   openList(event);
  });
  hideList();
- const modeLabel=node('div','fs-aa-menu-heading',menu);modeLabel.textContent='Attack mode';
+ const modeLabel=node('div','fs-aa-menu-heading fs-aa-mode-caption',menu);modeLabel.textContent='Attack mode';
  const modes=['war','chain','mug','overseas','retaliation','manual'];
  const modeButtons=new Map(modes.map(m=>{const b=button(menu,'fs-aa-mode',m);b.textContent=m[0].toUpperCase()+m.slice(1);return [m,b];}));
- const settings=button(menu,'fs-aa-menu-action','Attack Assistant settings');settings.textContent='Settings';
+ const settings=button(menu,'fs-aa-menu-action fs-aa-configure','Attack Assistant settings');settings.textContent='Settings';
  const note=node('div','fs-aa-menu-note',menu);note.textContent='With appreciation to erebos_styx';
  let current=null,destroyed=false,opened=false;
  const trusted=e=>trustedActions!==true||e?.isTrusted===true;
  const positive=v=>Number.isSafeInteger(v)&&v>0;
  function close(restore=false){starsOpen=false;savedStars.hidden=true;hideList();opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
- function toggle(){if(destroyed||root.hidden)return;if(showing?.direct)close(false);if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[saved,menuNext,menuSave,menuSkip,menuSkipSave,...modeButtons.values(),settings].find(b=>b&&!b.hidden&&!b.disabled);first?.focus();}
+ function toggle(){if(destroyed||root.hidden)return;if(showing?.direct)close(false);if(opened){close(true);return;}opened=true;menu.hidden=false;menu.scrollTop=0;drop.setAttribute('aria-expanded','true');const first=[...modeButtons.values(),saved,menuNext,menuSave,menuSkip,menuSkipSave,settings].find(b=>b&&!b.hidden&&!b.disabled);first?.focus({preventScroll:true});}
  function emit(kind,source,button,event){
   if(!trusted(event))return;
   if(destroyed||root.hidden||!current||button?.hidden||button?.disabled||menu.contains(button)&&!opened)return;
@@ -1214,6 +1244,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   const {actorId,view,presentation:p,chainSave:cs,layout:l,retaliation:r,findNext,findSave}=current||{};
   root.hidden=!positive(actorId)||p?.visible!==true||l?.placement==='hidden';
   if(root.hidden||previous!==actorId)close(false);
+  if(root.hidden)lineup.hidden=true;
   preview.hidden=true;preview.textContent='';
   if(root.hidden)return;
   updateList();
@@ -1268,6 +1299,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const w=view.warInfo,t=w?.target;
+  fillLineup(view);
   root.setAttribute('data-war',w?'active':'none');
   if(commandStrip)renderStars(view,actorId);
   if(view.queued&&view.urgent){label.textContent=view.canOpen?'Easy win':label.textContent;preview.textContent+=' \u00b7 Under 60s \u00b7 Lowest FF';}
@@ -1302,6 +1334,20 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    summary.hidden=!valid;
    warHelp.textContent='FF 1\u20132 by default. '+(efficiency?'Estimate assumes 25E per attack. ':'')+'Fight manually.';
    if(t?.hits>=2)preview.textContent+=' \u00b7 '+t.hits+' hits in 5m';
+  }
+  if(commandStrip){
+   root.dataset.queue=view.mode||'none';
+   root.dataset.urgent=String(!!view.urgent);
+   if(view.lineup?.length){
+    preview.hidden=true;
+    if(w?.mode==='war'){
+     warHelp.textContent=t.name+' \u00b7 '+t.wins+'W / '+t.losses+'L'+(t.hits?' \u00b7 '+t.hits+(t.hits===1?' hit':' hits')+' in 5m':'')+(w.summary?.attempts?' \u00b7 Est. 25E per hit':'');
+    }
+   }
+   if(split)menuSave.hidden=true;
+   if(!validSave)menuSkipSave.hidden=true;
+   if(view.queued&&view.urgent)order.hidden=true;
+   if(w?.mode==='war'&&t&&w.safe){nextIcon.hidden=false;icon(nextIcon,'swords');}
   }
   const reason=view.lookup||findNext?null:view.reason;
   const accessible=[...new Set([view.openStatus,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
@@ -4021,6 +4067,7 @@ return {observeCombatPage,createCombatPageSampler,routeTarget,ordinaryPage};
  })();
  const part38=(()=>{
 'use strict';
+const {retaliationHaptic}=part6;
 // Advisory page links only. Keep FF, settings and tab history private to the viewer.
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(t,n,ms)=>Number.isSafeInteger(t)&&t>0&&t<=n&&n-t<ms;
@@ -4053,7 +4100,8 @@ function rankWar(rows,ff,s,config,blocked){
  ready.sort(compare);soon.sort((a,b)=>a.until-b.until||compare(a,b));
  return {ready,soon};
 }
-function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage,page,refresh}){
+function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage,page,refresh,readSkips=()=>[]}){
+ let lastChecked=null;
  let muted=new Set(),owner=null,board=null,nextRead=0,op=null,config={},mode,trail=[],proof=null,ffDue=0,error='',lastOpen=0;
  const get=(key,tab=false)=>{try{return io.read(key,tab);}catch{return null;}};
  const set=(key,value,tab=false)=>{try{io.write(key,value,tab);}catch{}};
@@ -4062,7 +4110,7 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   const s=current();
   if(!s||!id(s.warId)||!id(s.opponentId)||!fresh(s.warAt,s.now,600000))return null;
   if(!owner||['actorId','warId','opponentId','auth','epoch','revision'].some(k=>owner[k]!==s[k])){
-   owner={...s};nextRead=ffDue=lastOpen=0;board=op=proof=null;error='';
+   owner={...s};lastChecked=null;nextRead=ffDue=lastOpen=0;board=op=proof=null;error='';
    const local=get(slot(s,'settings'))||{},saved=get(slot(s,'mode')),last=get(slot(s,'trail'),true);
    const hidden=get(slot(s,'hidden'));
    muted=new Set(hidden?.war===s.warId&&Array.isArray(hidden.ids)?hidden.ids.filter(id).slice(0,250):[]);
@@ -4114,6 +4162,25 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   void send(s,'war-finish',{target:item.id,ticket:item.ticket},()=>live(s,token)).catch(()=>{});
   nextRead=0;
  }
+ // The first successful snapshot sets a silent baseline. Later alerts require
+ // current eligibility, a focused page and durable deduplication before vibration.
+ function checkRetal(s){
+  if(mode!=='war'||!valid(board,s)||lastChecked===board.at)return;
+  const baseline=lastChecked===null||s.now-lastChecked>60000;
+  const r=view(s.actorId,readSkips())?.retal;
+  lastChecked=board.at;
+  if(!r)return;
+  const key=slot(s,'buzz'),actorId=s.actorId,targetId=r.id;
+  const opportunity={id:[s.warId,targetId,r.retaliationUntil].join('-'),actorId,targetId,verified:true,at:board.at,until:r.retaliationUntil};
+  const previous=io.read(key);
+  if(previous?.seen?.some(v=>v?.id===opportunity.id))return;
+  const {state,effect}=retaliationHaptic({now:s.now,actor:{id:actorId,authorized:true,authorizationAt:s.authorizationAt},
+   opportunity,preferences:s.preferences,baseline,previous,limits:{authorizationMs:60000,retaliationMs:60000},
+   view:{state:'ready',queueMode:'retaliation',icon:'hospital',targetId},capability:{foreground:s.foreground,vibration:typeof io.vibrate==='function'}});
+  if(!state?.seen.some(e=>e.id===opportunity.id))return;
+  io.write(key,state);
+  if(effect&&live(s,owner)&&io.read(key)?.seen?.some(e=>e.id===opportunity.id))io.vibrate(effect.pattern);
+ }
  async function tick(){
   const s=sync();if(!s)return;
   finish(s);
@@ -4147,7 +4214,7 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
     error=e?.status===429?'Retrying later':'Checking war';
     nextRead=s.now+30000;
    }
-  }finally{if(op===job){op=null;if(live(s,token))refresh();}}
+  }finally{if(op===job){op=null;if(live(s,token)){refresh();try{checkRetal(sync());}catch{}}}}
  }
  function view(actor,skips=[]){
   const s=sync();if(!s||actor!==s.actorId)return null;
@@ -4432,7 +4499,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
     const href=nativeCombatPage.href(),o=observeCombatPage({document,href,readStyle:nativeCombatPage.readStyle,actorId:runtime.current()?.actorId});
     return {...o,target:routeTarget(href)};
    };
-   warQueue=createWarQueue({current:warContext,io:warIO,request:runtime.request,readFF:readFFState,
+   warQueue=createWarQueue({current:warContext,io:warIO,readSkips:()=>nativeActionOwner?.readSkips()??[],request:runtime.request,readFF:readFFState,
     prepare:prepareRanking,verify:verifyQueueViewer,offer:offerNativeFF,page,
     openPage:target=>nativeActions.openAttackPage('/loader.php?sid=attack&user2ID='+target)===true,
     refresh:()=>entry.onNativeRefresh()});
