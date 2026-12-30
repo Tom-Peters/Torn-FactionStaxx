@@ -365,3 +365,11 @@ Only a member tap opens the displayed opponent. The queue does not start or fini
 The foreground status pulse reads the authenticated board at most every 15 seconds per mounted view. The reservation request follows navigation dispatch and is best effort. Other members may still see an older list. A detected finish releases the matching ticket. Otherwise it expires after 30 seconds. No claim success is implied by an open page.
 
 Run node --test tests/attack-assistant-war-queue.test.cjs and node development/war-queue-browser-check.cjs with Playwright and Chromium. The phone fixture isolates navigation and stalls reservation responses. Physical Torn PDA verification remains separate. Roll back both version markers and generated distribution together to v0.8.72 if needed. With thanks to erebos_styx.
+
+## 0.8.74 candidate
+
+The War menu shows the member's logged wins, losses and respect against the current opponent since kickoff. Efficiency estimates respect per 100 energy assuming 25 energy per recorded outgoing ranked attack. Missing respect entries produce a partial total and suppress the estimate. Results follow archive refreshes. Two or more successful hits on the faction in five minutes raise an opponent within the same assignment and activity priority group. Hide removes the displayed suggestion for this member and war on this device. Restore clears this selection. Both respect eligibility and active-war checks.
+
+Chain and Mug default to 20 prepared targets (up to 50). Existing explicit sizes carry over. Above 25, the initial queue can use a single wider read. Counts depend on eligible candidates and personal FF. The first 50 correspond to pages 1 and 2 in a large dashboard. The mode menu cycles each queue's priority on this device. Easy wins prefers lower FF. Balanced and Higher FF are Chain choices. Payout and Recent activity are Mug choices. Use Rank for me for private payout and fight history. A priority change never starts a provider request or opens an attack.
+
+Release the compatible service before the installer. Retain the expanded setting validator during client rollback. Restore any explicit queue sizes above five to a supported value before reverting to 0.8.73. Rollback installer baseline d4370223. Manual PDA verification remains open.

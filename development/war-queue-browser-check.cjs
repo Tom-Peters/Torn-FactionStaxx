@@ -30,7 +30,7 @@ async function setup(){
  };
  window.PDA_httpPost=async(url,h,body)=>{
   const req=JSON.parse(body),at=Date.now();calls.push(req.action);
-  if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',
+  if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',summary:{wins:2,losses:1,attempts:3,measured:3,earned:6},
    rows:[456,457,458].map((n,i)=>({id:n,name:'Member '+n,online:i===1,until:i===2?at+9000:0,wins:0,losses:0,hits:1}))});
   if(req.action==='list')return res({actorId:id,mode:req.mode,at,candidates:[{id:456,observedAt:at-1000,level:20,lastActionAt:at-(req.mode==='chain'?25:1)*86400000}],pool:{page:0,total:1,recent:1,oldest:at-1000,latest:at-1000}});
   if(req.action==='war-pick'){sessionStorage.setItem('fixture-lease',String(req.target));return new Promise(()=>{});}
@@ -58,11 +58,22 @@ async function setup(){
   assert.equal(await bar.locator('.fs-aa-war-warning').innerText(),'HOLD');
   assert(await next.isEnabled());
   await drop.tap();
+  assert.match(await bar.locator('.fs-aa-war-summary').innerText(),/2W \/ 1L.*8.00 R/);
+  await bar.locator('.fs-aa-war-hide').tap();
+  await next.filter({hasText:'Offline'}).waitFor();
+  await bar.locator('.fs-aa-war-restore').tap();
+  await next.filter({hasText:'Online'}).waitFor();
   await bar.getByText('Mug',{exact:true}).tap();
   await next.filter({hasText:'Open Next'}).waitFor();
   await page.reload();await load();
   await next.filter({hasText:'Open Next'}).waitFor();
   assert.equal(await drop.innerText(),'Mug');
+  await drop.tap();
+  const sorting=bar.locator('.fs-aa-queue-sort');
+  assert.match(await sorting.innerText(),/Easy wins/);
+  await sorting.tap();
+  assert.match(await sorting.innerText(),/Payout/);
+  await drop.tap();
   await drop.tap();await bar.locator('.fs-aa-mode').filter({hasText:'War'}).tap();
   await next.filter({hasText:'Online'}).waitFor();
   const start=Date.now();

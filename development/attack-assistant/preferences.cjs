@@ -19,7 +19,8 @@ function createAttackPreferencePolicy({memberDefaults=false}={}){
  for(const m of modes){
   number('modes.'+m+'.minFF','Minimum FF',1,1,3,.01);
   number('modes.'+m+'.maxFF','Maximum FF',3,1,3,.01);
-  number('modes.'+m+'.queueSize','Prepared targets',5,1,5);
+  const outside=m==='chain'||m==='mug';
+  number('modes.'+m+'.queueSize','Prepared targets',outside?20:5,1,outside?50:5);
   boolean('modes.'+m+'.allowHard','Allow hard targets',false);
   boolean('modes.'+m+'.allowRecentLoss','Allow previous losses',false);
  }

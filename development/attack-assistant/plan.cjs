@@ -11,7 +11,7 @@ function buildAttackPlan(input) {
   if(!Number.isFinite(now)||!actor||!positiveId(actor.id)||actor.authorized!==true||!fresh(actor.authorizationAt,limits?.authorizationMs))return finish('locked','Membership or permission unconfirmed');
   if(!modes.includes(mode)||!preferences||preferences.enabled!==true)return finish('disabled','Assistant not enabled');
   const p=preferences.modes?.[mode];
-  if(!p||!Number.isFinite(p.minFF)||!Number.isFinite(p.maxFF)||p.minFF<1||p.maxFF>3||p.minFF>p.maxFF||!Number.isSafeInteger(p.queueSize)||p.queueSize<1||p.queueSize>5)return finish('unavailable','Mode preferences invalid');
+  if(!p||!Number.isFinite(p.minFF)||!Number.isFinite(p.maxFF)||p.minFF<1||p.maxFF>3||p.minFF>p.maxFF||!Number.isSafeInteger(p.queueSize)||p.queueSize<1||p.queueSize>(['chain','mug'].includes(mode)?50:5))return finish('unavailable','Mode preferences invalid');
   if(!fresh(actor.locationAt,limits?.locationMs)||typeof actor.location!=='string'||!actor.location||actor.travelling!==false)return finish('unavailable','Current location unconfirmed');
   if(mode==='war'&&(!war||war.active!==true||war.order!=='attack'||!fresh(war.at,limits?.orderMs)))return finish('hold','War attack order not confirmed');
   if(!Array.isArray(targets))return finish('unavailable','Target evidence unavailable');

@@ -248,3 +248,29 @@ test('manual page queue filters, advances, refills and rematches the remaining I
   assert.deepEqual(links,[46]);
  }
 });
+test('wide queues use one request, enforce FF and change strategy without another request',async()=>{
+ for(const mode of ['chain','mug']){
+  const {s,mine}=member(11,mode),prefs=require('../development/attack-assistant/preferences.cjs').createAttackPreferencePolicy();
+  assert.equal(prefs.runtime({}).modes[mode].queueSize,20);
+  s.preferences=prefs.runtime({['modes.'+mode+'.queueSize']:50});
+  Object.assign(s,{auth:'x'.repeat(64),pageToken:'first',revision:1,foreground:true,enabled:true,authorizationAt:now});
+  const candidates=Array.from({length:50},(_,i)=>{
+   const id=100+i;
+   mine.rows.set(id,{ff:i===49?5:1.8-i/100,at:now,updatedAt:now-100});
+   return {id,level:30,lastActionAt:now-(mode==='chain'?25:2)*86400000,observedAt:now};
+  });
+  let count=0;
+  const list=createSavedOpponents({readContext:()=>s,request:async(_,method,auth,body)=>{
+   assert.equal(body.action,'queue');count++;
+   return {actorId:11,mode,at:now,pool:{page:0,total:75,recent:66,latest:now,oldest:now},candidates};
+  },rankPersonal:async rows=>({...rankSavedOpponents(rows,s,mine,null,{actorId:11,at:now,records:[
+    {id:'a',details:{id:8155},timestamp:now/1000-12,data:{defender:100,money_mugged:10}}
+   ]}),live:()=>true})});
+  await list.best(11,mode,()=>true,()=>{});
+  const queue=()=>list.queue(11,mode);
+  assert.equal(queue().length,49);assert.equal(queue()[0].id,148);
+  list.priority(11,mode,true);if(mode==='chain')list.priority(11,mode,true);
+  assert.equal(queue()[0].id,100);assert.equal(count,1);
+  s.now+=60001;assert.deepEqual(queue(),[]);
+ }
+});

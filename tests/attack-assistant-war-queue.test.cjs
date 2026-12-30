@@ -52,3 +52,22 @@ test('foreign actor, revocation, stale board and stale phase cannot authorise na
  f.consent=true;s.now+=61000;assert.equal(q.open(1,2,[],21),false);
  s.now+=600000;assert.equal(q.view(1),null);
 });
+test('hide only current pick across reload until restore or new war',async()=>{
+ const {q,make,s,read}=fixture();await q.tick();
+ assert.equal(q.update('hide',{target:3,war:21}),false);
+ assert.equal(q.update('hide',{target:2,war:20}),false);
+ assert.equal(q.update('hide',{target:2,war:21}),true);
+ assert.equal(read().hidden,1);assert.notEqual(read().target.id,2);
+ const reload=make();await reload.tick();assert.equal(reload.view(1).hidden,1);
+ assert.notEqual(reload.view(1).target.id,2);
+ s.warId=22;assert.equal(make().view(1).hidden,0);
+ s.warId=21;assert.equal(q.update('restore',{war:21}),true);assert.equal(read().target.id,2);
+});
+test('repeat hitters take priority within the selected activity and assignment group',()=>{
+ const {rankWar}=require('../development/attack-assistant/war-queue.cjs');
+ const {s,f}=fixture();
+ const targets=[2,3].map(id=>({id,online:true,hits:id===2?2:0,wins:0,losses:0,assigned:false,allocated:false}));
+ const first=()=>rankWar(targets,f.rows,s,{strategy:'Easy',activity:'Online first'},new Set()).ready[0].id;
+ assert.equal(first(),2);targets[0].online=false;assert.equal(first(),3);
+ targets[0].assigned=true;assert.equal(first(),2);
+});

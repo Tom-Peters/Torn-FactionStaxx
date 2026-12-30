@@ -28,6 +28,7 @@ function createAttackController(d){
    }
   }
   if(commandStrip&&trustedActions&&s.coreOutside&&(s.war?.active===false||war)&&['chain','mug'].includes(view.mode)){
+   view.queueSort=savedOpponents?.priority?.(s.actor.id,view.mode);
    const list=savedOpponents?.queue?.(s.actor.id,view.mode,s.skips,s.fight?.targetId);
    const first=list?.[0];
    if(first){
@@ -157,9 +158,17 @@ function createAttackController(d){
   try{
    const s=read();if(!s)return false;const m=model(s);if(!m.presentation.visible||m.layout?.placement==='hidden')return false;
    const war=m.view.warInfo;
+   if(a.kind==='queue-sort'&&a.mode===m.view.mode&&m.view.queueSort){
+    const ok=savedOpponents.priority(a.actorId,a.mode,true);
+    refresh();return !!ok;
+   }
    if(war&&a.kind==='mode'&&['war','chain','mug'].includes(a.mode)){
     stopWarm();hint=null;attempted=false;lookup=null;retryAt=0;
     const ok=savedOpponents.warQueue.update('mode',a.mode);refresh();return ok;
+   }
+   if(war&&a.kind==='war-filter'&&['hide','restore'].includes(a.option)){
+    const ok=savedOpponents.warQueue.update(a.option,{war:a.war,target:a.targetId,skips:s.skips});
+    refresh();return ok;
    }
    if(war&&a.kind==='war-option'){
     const ok=['strategy','lead','activity'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
