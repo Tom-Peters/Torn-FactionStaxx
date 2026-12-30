@@ -425,3 +425,15 @@ Chain shows the remaining time, inactivity requirement, queue coverage and why t
 Mug displays activity in minutes, hours or days. Members can narrow their own activity window to 72, 24 or 6 hours within their configured maximum. Easy wins remains the default. Rank by my history is a manual, private action. Payout prioritises repeat results over one-off windfalls, then supported estimates per 25E and typical proceeds. Unknown estimates are never shown as guaranteed income. Active fights, stale evidence, account changes and filters still prevent unsafe navigation.
 
 Release after 0.8.78. Roll back to 50932adc. Browser checks simulate PDA navigation. Physical acceptance and hardware vibration are unverified.
+
+## 0.8.80 · Personal FF ranges and recent results
+
+In War, Chain and Mug, setting Minimum FF to 2.00 or higher includes harder opponents through the saved Maximum FF. An explicit 2.00 maximum still matches only 2.00. Without a saved War maximum, War uses 3.00 at those minimums. Below 2.00, the previous difficulty preference applies again and the usual War default stays in place. Chain Save and retaliation retain separate filters. A range cannot supply missing FF or override availability, activity, assignments, exclusions or player identity.
+
+Use Last 10 fights in the mode menu to check completed outgoing results. Rank for me and Rank by my history also supply results, as do existing verified War history observations. The manual check reads up to 100 recent records, shows up to 10 within 90 days in Torn time and reuses fresh results for one minute. Outside War, refresh after fighting to pick up new outcomes. Opening a page never counts as a fight, waits for history or requests it.
+
+Mug cooldown defaults to 24 hours after a confirmed Mugged result. Options are off, 6, 12, 24 and 48 hours. With Allow previous losses enabled, a confirmed defeat moves a target down for seven days or until a subsequent win. Choose off, 1, 7 or 30 days. Explicit War assignments stay ahead of general suggestions. Turning demotion off does not enable previously excluded opponents.
+
+Only the member's tab holds the ten displayed summaries. Device storage holds per-member options and up to 100 recent opponent IDs with loss or mug timestamps, ignored after the relevant window. No raw logs, credentials, payouts or personal FF are added to these records. No new background history request or server change. Without fresh history, recent outcomes may be missing.
+
+Verify with the generated installer, simulated PDA War and outside flows, and the FF boundary and time-window tests. Release after 0.8.79. Roll back to 105fff8426e55401689c921e61c5816049d221c3. Physical PDA acceptance remains open.

@@ -129,6 +129,52 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(!trusted(e)||destroyed||!opened||root.hidden||timerOption.hidden||current?.view?.mode!=='chain')return;
   onAction({kind:'chain-timer',actorId:current.actorId,mode:'chain'});
  });
+ const results=savedOpponents?.results;
+ const recent=button(menu,'fs-aa-menu-action fs-aa-results','Last 10 fights');
+ const cooldown=button(menu,'fs-aa-menu-action fs-aa-cooldown','Mug cooldown');
+ const demotion=button(menu,'fs-aa-menu-action fs-aa-demotion','Move recent losses down');
+ const historyPanel=node('div','fs-aa-history',menu);
+ historyPanel.setAttribute('role','status');
+ recent.hidden=cooldown.hidden=demotion.hidden=historyPanel.hidden=true;
+ let historyJob=null;
+ function clearHistory(){
+  historyJob=null;historyPanel.hidden=true;historyPanel.textContent='';
+  recent.textContent='Last 10 fights';recent.setAttribute('aria-expanded','false');
+ }
+ function showOptions(v){
+  const o=v.resultOptions;
+  recent.hidden=demotion.hidden=!results||!o;
+  cooldown.hidden=recent.hidden||v.mode!=='mug';
+  if(recent.hidden){clearHistory();return;}
+  cooldown.textContent='Mug cooldown · '+(o.hours?o.hours+'h':'Off');
+  demotion.textContent='Loss priority · '+(o.days?'Lower for '+o.days+'d':'Off');
+  for(const b of [cooldown,demotion])b.setAttribute('aria-label',b.textContent);
+ }
+ for(const [b,key] of [[cooldown,'hours'],[demotion,'days']])b.addEventListener('click',e=>{
+  if(trusted(e)&&opened&&!destroyed&&!root.hidden&&!b.hidden&&current)results.cycle(current.actorId,key);
+ });
+ recent.addEventListener('click',async e=>{
+  if(!trusted(e)||!opened||destroyed||root.hidden||recent.hidden||!current)return;
+  if(!historyPanel.hidden){clearHistory();return;}
+  const actor=current.actorId,task={};historyJob=task;
+  const live=()=>historyJob===task&&opened&&!destroyed&&!root.hidden&&current?.actorId===actor;
+  recent.textContent='Hide fights';recent.setAttribute('aria-expanded','true');
+  historyPanel.hidden=false;historyPanel.textContent='Checking your fights…';
+  let data;
+  try{data=await results.read(actor,live);}catch{}
+  if(!live())return;
+  if(!data?.checked){historyPanel.textContent='History unavailable · retry in 1 min';return;}
+  historyPanel.textContent='';
+  const stamp=t=>new Date(t).toISOString().slice(5,16).replace('T',' ');
+  node('div','fs-aa-menu-note',historyPanel).textContent=(data.stale?'Saved · ':'Checked · ')+stamp(data.checked)+' TCT';
+  if(!data.rows.length)node('div','fs-aa-menu-note',historyPanel).textContent='No recent outgoing fights found';
+  for(const r of data.rows){
+   const row=node('div','fs-aa-result',historyPanel);
+   node('span','',row).textContent='#'+r.target;
+   node('strong','',row).textContent=r.result;
+   node('span','',row).textContent=stamp(r.at);
+  }
+ });
  const activeWithin=button(menu,'fs-aa-menu-action fs-aa-active-hours','Recent activity filter');
  const earnings=button(menu,'fs-aa-menu-action fs-aa-earnings','Rank by my history');
  activeWithin.hidden=earnings.hidden=true;
@@ -166,9 +212,10 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   queueDetails.dataset.urgent=String(!!v.urgent);
   const seconds=v.remaining;
   queueStat.textContent=chain&&seconds?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' left':summary.eligible+' eligible';
-  queueCounts.textContent=summary.reviewed+' checked · '+summary.missing+' need FF · '+summary.excluded+' filtered';
+  queueCounts.textContent=summary.reviewed+' checked · '+summary.missing+' need FF · '+summary.excluded+' filtered'+(summary.cooling?' · '+summary.cooling+' on cooldown':'');
   if(!t){
-   queueReason.textContent='No match in this batch · Refresh in '+summary.refreshIn+'s';
+   const range=!Number.isFinite(summary.minFF)||!Number.isFinite(summary.maxFF)?'FF unavailable':summary.minFF===summary.maxFF?'FF '+summary.minFF.toFixed(2)+' only':'FF '+summary.minFF.toFixed(2)+'–'+summary.maxFF.toFixed(2);
+   queueReason.textContent=range+' · '+(summary.rangeMiss??0)+' outside range · Refresh in '+summary.refreshIn+'s';
    return;
   }
   if(chain){
@@ -326,8 +373,9 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
      (row.chance!=null?' · Est. '+row.chance+'% win ('+row.wins+'/'+row.fightsSeen+')':ranked.history?' · Too few fights':'')+
      (Number.isFinite(row.per25)?' · Est. $'+row.per25.toLocaleString('en-US')+' / 25E':'')+
      (row.mugCount?' · '+row.paid+'/'+row.mugCount+' paid'+(row.repeat?' · Repeat payout · typical $'+row.typical.toLocaleString('en-US'):''):''):' · checked '+(row.minutes?row.minutes+'m':'<1m')+' ago';
-    const label='#'+row.id+' · L'+row.level+' · '+(row.days?row.days+'d':'<1d')+' inactive'+detail;
-    const b=button(panel,'fs-aa-menu-action fs-aa-enemy','Check '+label);b.textContent=label;b.disabled=row.outside===true;
+    const cooling=mode==='mug'&&results?.policy(actor,Date.now()).cooling(row.id);
+    const label='#'+row.id+' · L'+row.level+' · '+(row.days?row.days+'d':'<1d')+' inactive'+detail+(cooling?' · Mug cooldown':'');
+    const b=button(panel,'fs-aa-menu-action fs-aa-enemy','Check '+label);b.textContent=label;b.disabled=row.outside===true||!!cooling;
     b.addEventListener('click',event=>{
      if(!trusted(event)||b.disabled||!live()||painted!==rows||!current?.canSelectSaved||!savedOpponents.contains(actor,mode,row.id))return;
      close(false);onAction({kind:'find',source:'next',actorId:actor,mode,savedId:row.id});
@@ -360,7 +408,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  let current=null,destroyed=false,opened=false;
  const trusted=e=>trustedActions!==true||e?.isTrusted===true;
  const positive=v=>Number.isSafeInteger(v)&&v>0;
- function close(restore=false){starsOpen=false;savedStars.hidden=true;hideList();opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
+ function close(restore=false){clearHistory();starsOpen=false;savedStars.hidden=true;hideList();opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
  function toggle(){if(destroyed||root.hidden)return;if(showing?.direct)close(false);if(opened){close(true);return;}opened=true;menu.hidden=false;menu.scrollTop=0;drop.setAttribute('aria-expanded','true');const first=[...modeButtons.values(),saved,menuNext,menuSave,menuSkip,menuSkipSave,settings].find(b=>b&&!b.hidden&&!b.disabled);first?.focus({preventScroll:true});}
  function emit(kind,source,button,event){
   if(!trusted(event))return;
@@ -472,7 +520,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const w=view.warInfo,t=w?.target;
-  fillLineup(view);queueInfo(view);
+  fillLineup(view);queueInfo(view);showOptions(view);
   root.setAttribute('data-war',w?'active':'none');
   if(commandStrip)renderStars(view,actorId);
   if(view.queued&&view.urgent){label.textContent=view.canOpen?'Easy win':label.textContent;preview.textContent+=' · Under '+view.timer+'s · Lowest FF';}
@@ -528,7 +576,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
     values[3].textContent=!r.wins?'0':known&&r.retalMeasured?r.retals+(partial?'+':''):'—';
     coverage.textContent=['Assumes 25E per attack',complete?'':'Partial respect',partial?'Retal data incomplete':''].filter(Boolean).join(' · ');
    }
-   warHelp.textContent='FF 1–2 by default. Fight manually.';
+   warHelp.textContent=(w.ffRange||'Checking FF')+' · Fight manually.';
    if(t?.hits>=2)preview.textContent+=' · '+t.hits+' hits in 5m';
   }
   if(commandStrip){

@@ -2,7 +2,7 @@
 // Isolated PDA simulation. Intercept every navigation and mock all provider calls.
 const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
 const installer=fs.readFileSync(process.argv[2]||'FactionStaxx.user.js','utf8').replace('###PDA-APIKEY###','abcdefghijklmnop');
-async function setup(){
+async function setup(high=false){
  const id=123,now=Date.now(),permissions=['personal','status_bar','war'],token='a'.repeat(64);
  window.calls=[];
  for(const purpose of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+purpose+'-consent-'+id,'0');
@@ -14,6 +14,7 @@ async function setup(){
  war:{phase:'war',mode:'war',warId:42,opponentId:987,startAt:now-120000,observed:now},attackAssistantPilot:grant};
  const res=data=>({status:200,responseText:JSON.stringify(data)});
  function torn(u){
+  if(high&&u.pathname.endsWith('/attacksfull'))return {attacks:[{id:79,attacker:{id},defender:{id:456},result:'Mugged',ended:Math.floor(Date.now()/1000)-25}]};
   if(u.pathname.endsWith('/basic'))return {profile:{id,name:'Fixture',status:{state:'Okay',until:null}}};
   if(u.pathname.endsWith('/faction'))return {faction:{id:57819,position:'Member'}};
   return {energy:{current:0,maximum:150},cooldowns:{drug:0,medical:0,booster:0}};
@@ -24,8 +25,9 @@ async function setup(){
   if(u.origin==='https://api.torn.com')return res(torn(u));
   if(path==='me')return res(member);
   if(path==='check-key')return res({registered:true});
-  if(path==='get-stats')return res(u.searchParams.get('targets').split(',').map(n=>({player_id:+n,fair_fight:1.4,last_updated:Date.now()-1500})));
-  if(path==='attack-preferences')return res({actorId:id,version:1,revision:2,values:{enabled:true,showTopBar:true,preferredMode:'chain'}});
+  if(path==='get-stats')return res(u.searchParams.get('targets').split(',').map(n=>({player_id:+n,fair_fight:high?2.25:1.4,last_updated:Date.now()-1500})));
+  if(path==='attack-preferences')return res({actorId:id,version:1,revision:2,values:{enabled:true,showTopBar:true,preferredMode:'chain',
+   ...(high?{'modes.war.minFF':2,'modes.war.maxFF':2.5,'modes.chain.minFF':2,'modes.chain.maxFF':2.5,'modes.mug.minFF':2,'modes.mug.maxFF':2.5}:{})}});
   return {status:503,responseText:'{}'};
  };
  window.PDA_httpPost=async(url,h,body)=>{
@@ -148,6 +150,30 @@ async function setup(){
   await page.waitForURL('**/loader.php?sid=attack&user2ID=459',{timeout:1500});
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('fixture-lease')),'459');
   console.log('PASS destination reservation warning and one manual switch');
+  assert.deepEqual(errors,[]);
+  await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
+  await page.goto('https://www.torn.com/index.php');
+  await page.evaluate(setup,true);await page.addScriptTag({content:installer});
+  await next.filter({hasText:'Online'}).waitFor();
+  for(const mode of ['War','Chain','Mug']){
+   if(mode!=='War'){
+    await bar.getByText(mode,{exact:true}).first().tap();
+    await next.filter({hasText:'Open Next'}).waitFor();
+   }
+   await drop.tap();
+   await bar.locator('.fs-aa-lineup-row:visible .fs-aa-estimate').first().filter({hasText:'FF 2.25'}).waitFor();
+   console.log('PASS',mode,'FF 2.25',await next.innerText());
+  }
+  assert.equal(await page.evaluate(()=>calls.filter(x=>x==='attacksfull').length),0);
+  await bar.locator('.fs-aa-results').tap();
+  await bar.locator('.fs-aa-result').filter({hasText:'Mugged'}).waitFor();
+  await bar.locator('.fs-aa-queue-overview').filter({hasText:'1 on cooldown'}).waitFor();
+  console.log('PASS history + cooldown',await bar.locator('.fs-aa-history').innerText());
+  const option=bar.locator('.fs-aa-cooldown');
+  assert.match(await option.innerText(),/24h/);
+  await option.tap();await option.filter({hasText:'48h'}).waitFor();
+  await option.tap();await option.filter({hasText:'Off'}).waitFor();
+  await next.filter({hasText:'Open Next'}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('PASS War kickoff, advisory Hold, Mug across reload, zero energy, manual open, active fight, finish and backup');
  }catch(e){console.log(errors,await page.evaluate(()=>[window.calls,document.querySelector('#factionstaxx-status-host')?.innerText?.slice(0,300)]));throw e;}

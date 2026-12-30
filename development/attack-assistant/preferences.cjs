@@ -78,6 +78,11 @@ function createAttackPreferencePolicy({memberDefaults=false}={}){
    else if(parts[0]==='chainSave')out.chainSave[parts[1]]=v;
    else out[k]=v;
   }
+  // Selecting a range starting in the hard band is itself the member's
+  // choice. Never change saved switches, explicit ceilings or Chain Save.
+  for(const m of ['war','chain','mug']){
+   if(out.modes[m].minFF>=2)out.modes[m].allowHard=true;
+  }
   return out;
  }
  return {fields:()=>[...fields.values()].map(f=>({...f,options:f.options?.slice()})),record,resolve,prepare,runtime};

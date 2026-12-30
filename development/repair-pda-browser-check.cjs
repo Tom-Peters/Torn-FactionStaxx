@@ -743,7 +743,8 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
      const high=ffCase==='rank-high';
      assert.ok((await row.innerText()).includes(high?'FF 5.00':'FF 1.00'));
      assert.match(await row.innerText(),/won.*avg .712,345/);
-     assert.equal(await row.isDisabled(),high);
+     assert.equal(await row.isDisabled(),true);
+     assert.match(await row.innerText(),/Mug cooldown/);
      const trace=await page.evaluate(()=>calls);
      assert.deepEqual(trace.filter(x=>x.startsWith('unexpected')||['GET search','read candidates','refresh candidates'].includes(x)),[]);
      assert.equal(trace.filter(x=>x==='FFS owner').length,1);

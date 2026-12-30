@@ -268,6 +268,9 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host .fs-command-actions .fs-aa-compact .fs-aa-estimate{font-weight:650;white-space:nowrap;color:#e1d3ff}
 #factionstaxx-status-host .fs-command-actions .fs-aa-compact .fs-aa-hint{text-align:right;font-size:10px;overflow-wrap:anywhere}
 #factionstaxx-status-host .fs-command-actions .fs-aa-compact .fs-aa-war-options{padding:0;gap:5px}
+#factionstaxx-status-host .fs-command-actions .fs-aa-compact .fs-aa-history{grid-column:1/-1;padding:5px 7px;background:#161d26;border-radius:8px;font-size:11px;color:#e5ebf4}
+#factionstaxx-status-host .fs-command-actions .fs-aa-compact .fs-aa-result{display:flex;justify-content:space-between;gap:5px;line-height:1.9;font-variant-numeric:tabular-nums}
+#factionstaxx-status-host .fs-command-actions .fs-aa-compact .fs-aa-result strong{color:#b6d9ff}
 #factionstaxx-status-host .fs-command-actions .fs-aa-compact .fs-aa-queue-overview{order:-1;grid-column:1/-1;border-radius:8px;background:#1b222a;border:1px solid #384054;text-align:left}
 #factionstaxx-status-host .fs-command-actions .fs-aa-compact .fs-aa-queue-overview[data-urgent=true]{background:#30241c;border-color:#a07144}
 #factionstaxx-status-host .fs-command-actions .fs-aa-compact .fs-aa-queue-overview[data-urgent=true] .fs-aa-ready-count{color:#ffca8b;font-weight:700}

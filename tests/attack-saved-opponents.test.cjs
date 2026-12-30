@@ -352,3 +352,95 @@ test('Mug uses personal returns, keeps activity limits local and never promotes 
  s.preferences.outsideTargets.mugActiveDays=1;assert.equal(q.activeHours(11,true),6);
  assert.equal(q.activeHours(11,true),24);
 });
+
+const {createPersonalResults}=require('../development/attack-assistant/outside-core-client.cjs');
+const {rankWar}=require('../development/attack-assistant/war-queue.cjs');
+const {createAttackPreferencePolicy}=require('../development/attack-assistant/preferences.cjs');
+const balanced={activity:'Online first',strategy:'Balanced'};
+for(const mode of ['war','chain','mug'])test(mode+' respects an inclusive high FF range and restores the easy filter below 2',()=>{
+ const {mine,s}=member(11,mode);
+ const rows=[1.99,2,2.01,2.25,2.50,2.51,3].map((ff,i)=>({id:31+i,ff,level:50,days:28,online:true,wins:0,losses:0,hits:0}));
+ mine.rows=new Map(rows.map(r=>[r.id,{ff:r.ff,at:now,updatedAt:now-1000}]));
+ const pick=(min,maxFF)=>{
+  const k='modes.'+mode+'.';
+  s.preferences=createAttackPreferencePolicy().runtime({[k+'minFF']:min,[k+'allowHard']:false,...(maxFF?{[k+'maxFF']:maxFF}:{})});
+  const values=mode==='war'?rankWar(rows,mine.rows,{...s,maxFF},balanced,new Set()).ready.map(r=>r.ff):
+   rankSavedOpponents(rows,s,mine).rows.filter(r=>!r.outside).map(r=>r.value);
+  return values.sort((a,b)=>a-b);
+ };
+ assert.deepEqual(pick(2,2.5),[2,2.01,2.25,2.5]);
+ assert.deepEqual(pick(2,2),[2]);
+ assert.deepEqual(pick(2),[2,2.01,2.25,2.5,2.51,3]);
+ assert.deepEqual(pick(2.25,2.5),[2.25,2.5]);
+ assert.deepEqual(pick(1,2.5),[1.99,2]);
+});
+const fight=(id,target,result,age=1000)=>({id,attacker_id:11,defender_id:target,ended:now-age,result});
+function personal(){
+ const storage=new Map(),io={read:(k,tab=false)=>storage.get(tab+k),write:(k,v,tab=false)=>storage.set(tab+k,v)};
+ const {s,mine}=member(11);
+ Object.assign(s,{auth:'x'.repeat(64),pageToken:'p',revision:1,foreground:true,enabled:true,authorizationAt:now});
+ const make=readPersonalLog=>createPersonalResults({io,current:()=>({...s}),readPersonalLog});
+ const data=(...records)=>({at:now,actorId:11,records});
+ return {s,mine,make,data,storage};
+}
+test('Last 10 deduplicates, rejects foreign, conflicting and future fights and limits manual reads',async()=>{
+ const {make,data,s,storage}=personal();let reads=0;
+ const rows=Array.from({length:14},(_,i)=>fight(i+1,31+i,'Attacked',1000*i));
+ const r=make(async()=>{reads++;return data(...rows.reverse(),fight(14,44,'Attacked',13000),fight(15,72,'Lost',-1),
+  {...fight(16,75,'Lost'),attacker_id:12},fight(17,76,'Lost'),fight(17,76,'Mugged'),fight(18,11,'Mugged'));});
+ assert.equal(reads,0);assert.equal(await r.read(12,()=>true),null);
+ const view=await r.read(11,()=>true);
+ assert.deepEqual(view.rows.map(x=>x.target),[31,32,33,34,35,36,37,38,39,40]);
+ assert.equal(r.policy(11,now).cooling(76),false);
+ await r.read(11,()=>true);assert.equal(reads,1);
+ assert.equal(JSON.stringify([...storage]).includes(s.auth),false);
+ const late=make(async()=>{s.actorId=12;return data(fight(88,42,'Mugged'));});
+ s.now+=61000;assert.equal(await late.read(11,()=>true),null);
+ assert.equal(late.policy(12,s.now).cooling(42),false);
+});
+test('Mug cooldown and loss priority expire exactly on time and survive navigation without sharing accounts',()=>{
+ const {make,data,storage}=personal(),r=make(),day=86400000;
+ assert.equal(r.accept(data(fight(1,31,'Lost',0),{...fight(2,32,'Mugged'),ended:now/1000},fight(3,33,'Stalemate'))),true);
+ storage.delete('truefs-aa-results-v1-11');
+ const next=make();
+ assert.equal(next.policy(11,now+day-1).cooling(32),true);
+ assert.equal(next.policy(11,now+day).cooling(32),false);
+ assert.equal(next.policy(11,now+7*day-1).lost(31),true);
+ assert.equal(next.policy(11,now+7*day).lost(31),false);
+ assert.equal(next.policy(11,now).lost(33),false);
+ assert.equal(next.policy(12,now).lost(31),false);
+ assert.equal(next.policy(12,now).cooling(32),false);
+ assert.equal(next.accept(data(fight(4,31,'Attacked',0))),true);
+ assert.equal(next.policy(11,now).lost(31),false);
+});
+test('Mug suppresses confirmed mugs and demotes a prior defeat even with a pinned queue',async()=>{
+ const {make,data,s,mine}=personal(),results=make();
+ Object.assign(s.preferences.modes.mug,{queueSize:10,allowRecentLoss:true});
+ const candidates=[31,32,33].map(id=>({id,level:40,observedAt:now,lastActionAt:now-100000}));
+ const q=createSavedOpponents({readContext:()=>s,results,
+  request:async()=>({actorId:11,mode:'mug',at:now,pool:{page:0,total:3,recent:3,latest:now,oldest:now},candidates}),
+  rankPersonal:async rows=>({...rankSavedOpponents(rows,s,mine),live:()=>true})});
+ await q.best(11,'mug',()=>true,()=>{});
+ const ids=()=>q.queue(11,'mug',[],undefined,31).map(t=>t.id);
+ assert.deepEqual(ids(),[31,32,33]);
+ results.accept(data(fight(1,31,'Lost'),fight(2,32,'Mugged')));
+ assert.deepEqual(ids(),[33,31]);assert.equal(q.contains(11,'mug',32),false);
+ assert.equal(q.report(11,'mug').cooling,1);
+ s.preferences.modes.mug.allowRecentLoss=false;
+ assert.deepEqual(ids(),[33]);
+ results.cycle(11,'hours');results.cycle(11,'hours');
+ // The previously displayed first choice stays first when #32 returns.
+ assert.deepEqual(ids(),[33,32]);
+});
+test('War retains assignments, handles previous losses and ignores the Mug cooldown',()=>{
+ const {s,make,mine,data}=personal(),r=make();
+ r.accept(data(fight(1,31,'Lost'),fight(2,32,'Mugged')));
+ s.tips=r.policy(11,now);
+ const rows=[31,32].map(id=>({id,wins:0,losses:0,hits:0,online:id===31,assigned:false}));
+ const ids=allowRecentLoss=>{
+  s.preferences.modes.war={minFF:1,maxFF:2,allowRecentLoss};
+  return rankWar(rows,mine.rows,s,balanced,new Set()).ready.map(t=>t.id);
+ };
+ assert.deepEqual(ids(true),[32,31]);assert.deepEqual(ids(false),[32]);
+ rows[0].assigned=true;assert.deepEqual(ids(true),[31,32]);
+});

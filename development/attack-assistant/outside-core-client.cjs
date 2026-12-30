@@ -155,6 +155,106 @@ function createCoreOutsideOpenBoundary({client,readContext,verifyOpen,navigate,r
 }
 // Advisory ranking only. No shared record may assert personal victories,
 // proceeds or FF. Private results never become claim or eligibility proof.
+// A page visit proves nothing about a fight. Only use the verified member's
+// completed outgoing results. Local summaries may suppress or demote
+// suggestions, never grant eligibility or bypass a fresh FF check.
+function createPersonalResults({io,readPersonalLog,current,refresh}){
+ const day=86400000,choices={hours:[24,48,0,6,12],days:[7,30,0,1]};
+ const known=/^(Attacked|Mugged|Hospitali[sz]ed|Lost|Stalemate|Escape|Escaped|Timeout|Defended|Assist|Assisted)$/i;
+ const number=n=>typeof n==='string'&&/^\d+$/.test(n)?Number(n):n;
+ const key=actor=>'fs-aa-results-v1-'+actor;
+ let cache,job;
+ function load(actor,now){
+  if(cache?.actor===actor)return cache;
+  let raw,prefs,recent;
+  try{raw=io?.read(key(actor),true);prefs=io?.read(key(actor)+'-options');recent=io?.read(key(actor)+'-recent');}catch{}
+  const c={actor,checked:0,attempt:0,rows:[],hints:new Map()};
+  for(const [name,list] of Object.entries(choices))c[name]=list.includes(prefs?.[name])?prefs[name]:list[0];
+  if(raw?.actor===actor&&fresh(raw.checked,now,90*day)){
+   c.checked=raw.checked;
+   if(fresh(raw.attempt,now,60000))c.attempt=raw.attempt;
+   if(Array.isArray(raw.rows))for(const r of raw.rows.slice(0,10)){
+    if(id(r?.fight)&&id(r.target)&&r.target!==actor&&typeof r.result==='string'&&known.test(r.result)&&fresh(r.at,now,90*day))
+     c.rows.push({fight:r.fight,target:r.target,result:r.result,at:r.at});
+   }
+  }
+  // Only opponent IDs and expiry inputs survive closing a tab. Never
+  // persist raw logs, earnings, credentials or attack IDs on the device.
+  if(recent?.actor===actor&&fresh(recent.at,now,30*day)&&Array.isArray(recent.hints)){
+   for(const h of recent.hints.slice(0,100)){
+    if(id(h?.target)&&h.target!==actor)c.hints.set(h.target,{target:h.target,
+     loss:fresh(h.loss,now,30*day)?h.loss:0,mug:fresh(h.mug,now,2*day)?h.mug:0});
+   }
+  }
+  return cache=c;
+ }
+ function accept(data,incremental=false){
+  const s=current();
+  if(!id(s?.actorId)||s.enabled===false||data?.actorId!==s.actorId||!fresh(data.at,s.now,60000)||!Array.isArray(data.records)||data.records.length>(incremental?1000:100))return false;
+  const c=load(s.actorId,s.now),seen=new Map();
+  if(c.checked>data.at)return false;
+  for(const a of data.records){
+   const target=number(a?.defender?.id??a?.defender_id),fight=number(a?.id??a?.attack_id);
+   const end=number(a?.ended??a?.timestamp_ended),at=end<1e12?end*1000:end,result=a?.result;
+   if(number(a?.attacker?.id??a?.attacker_id)!==s.actorId||!id(fight)||!id(target)||target===s.actorId||
+      !fresh(at,data.at,90*day)||typeof result!=='string'||!known.test(result))continue;
+   const prev=seen.get(fight);
+   if(prev!==undefined&&(prev?.at!==at||prev?.target!==target||prev?.result!==result)){seen.set(fight,null);continue;}
+   seen.set(fight,{fight,target,at,result});
+  }
+  if(incremental)for(const r of c.rows)if(!seen.has(r.fight)&&fresh(r.at,s.now,90*day))seen.set(r.fight,r);
+  const rows=[...seen.values()].filter(Boolean).sort((a,b)=>b.at-a.at||b.fight-a.fight);
+  const latest=new Set();
+  for(const r of rows){
+   const h=c.hints.get(r.target)||{target:r.target,mug:0,loss:0};
+   if(/^Mugged$/i.test(r.result))h.mug=Math.max(h.mug,r.at);
+   if(!latest.has(r.target)&&/^(Lost|Attacked|Mugged|Hospitali[sz]ed)$/i.test(r.result)){
+    if(r.at>=h.loss)h.loss=/^Lost$/i.test(r.result)?r.at:0;
+    latest.add(r.target);
+   }
+   c.hints.set(r.target,h);
+  }
+  const hints=[...c.hints.values()].filter(h=>fresh(h.mug,s.now,2*day)||fresh(h.loss,s.now,30*day))
+   .sort((a,b)=>Math.max(b.mug,b.loss)-Math.max(a.mug,a.loss)).slice(0,100);
+  c.hints=new Map(hints.map(h=>[h.target,h]));
+  c.rows=rows.slice(0,10);c.checked=data.at;
+  if(!incremental)c.attempt=data.at;
+  try{io?.write(key(c.actor),{actor:c.actor,checked:c.checked,attempt:c.attempt,rows:c.rows},true);}catch{}
+  try{io?.write(key(c.actor)+'-recent',{actor:c.actor,at:c.checked,hints});}catch{}
+  return true;
+ }
+ function policy(actor,now){
+  const c=load(actor,now);
+  const active=(at,span)=>span>0&&fresh(at,now,span-1);
+  return {hours:c.hours,days:c.days,
+   cooling:target=>active(c.hints.get(target)?.mug,c.hours*3600000),
+   lost:target=>active(c.hints.get(target)?.loss,c.days*day),
+   previous:target=>active(c.hints.get(target)?.loss,30*day)};
+ }
+ function cycle(actor,name){
+  const s=current(),list=choices[name];
+  if(!list||!s||s.actorId!==actor||s.enabled===false)return;
+  const c=load(actor,s.now);
+  c[name]=list[(list.indexOf(c[name])+1)%list.length];
+  try{io?.write(key(actor)+'-options',{hours:c.hours,days:c.days});}catch{}
+  refresh?.();
+ }
+ async function read(actor,visible){
+  const s=current();
+  if(!id(actor)||s?.actorId!==actor||s.enabled===false||!visible())return null;
+  const c=load(actor,s.now);
+  const live=()=>{const a=current();return visible()&&a?.enabled!==false&&same(a,s)&&cache===c;};
+  if(!job&&(!c.attempt||s.now-c.attempt>=60000)){
+   c.attempt=s.now;job=c;
+   try{
+    const data=await readPersonalLog('attacks',actor,live);
+    if(live()&&accept(data))refresh?.();
+   }catch{}finally{job=null;}
+  }
+  return live()?{checked:c.checked,rows:c.rows,stale:c.attempt>c.checked}:null;
+ }
+ return {accept,policy,cycle,read};
+}
 function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
  const actor=s.actorId,now=s.now,mode=s.mode,p=s.preferences?.modes?.[mode];
  if(!id(actor)||!p||!modeList.includes(mode)||!Number.isFinite(p.minFF)||!Number.isFinite(p.maxFF)||
@@ -212,7 +312,7 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
  ranked.sort((a,b)=>a.tier-b.tier||b.score-a.score);
  return {rows:ranked,history:!!fights,proceeds:!!logs};
 }
-function createSavedOpponents({readContext,request,rankPersonal,queueCache,readTrail,writeTrail,currentTarget,openPage,sortIO}){
+function createSavedOpponents({results,readContext,request,rankPersonal,queueCache,readTrail,writeTrail,currentTarget,openPage,sortIO}){
  // Saved hints are manual page links only. They never enter the live
  // evidence, reservation or game action paths.
  const sorts={chain:['Easy wins','Balanced','Higher FF','Favourites'],mug:['Easy wins','Payout','Recent activity','Favourites']};
@@ -417,7 +517,7 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   finally{if(active===op)active=null;}
  }
  function contains(actor,mode,target){
-  const s=context();return !!s&&s.actorId===actor&&s.mode===mode&&s.now<expires&&rows?.some(r=>r.id===target)===true;
+  const s=context();return !!s&&s.actorId===actor&&s.mode===mode&&s.now<expires&&!(mode==='mug'&&results?.policy(actor,s.now).cooling(target))&&rows?.some(r=>r.id===target)===true;
  }
  // A lookup can select one suggestion, never open it or claim it.
  async function best(actor,mode,live,notify,skips=[]){
@@ -432,7 +532,9 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   if(!ranking?.live()&&!await rank(actor,mode,current,notify,true))return null;
   const s=context();
   if(!s||!current()||!ranking?.live()||s.now>=expires)return null;
-  const best=ranking.rows.find(r=>r.tier===0&&Number.isFinite(r.value)&&!r.outside&&
+  const tips=results?.policy(actor,s.now);
+  const best=ranking.rows.slice().sort((a,b)=>tips?Number(tips.lost(a.id))-Number(tips.lost(b.id)):0).find(r=>
+   !(mode==='mug'&&tips?.cooling(r.id))&&(!tips?.previous(r.id)||s.preferences.modes[mode].allowRecentLoss)&&r.tier===0&&Number.isFinite(r.value)&&!r.outside&&
    !skips.some(x=>x.actorId===actor&&x.mode===mode&&x.targetId===r.id&&x.until>s.now));
   return best&&contains(actor,mode,best.id)?best.id:0;
  }
@@ -458,12 +560,16 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   const h=history(s),blocked=new Set([actor,exclude,currentTarget?.(),...h.recent.map(v=>v.id)]);
   for(const v of skips??[])if(v?.actorId===actor&&v.mode===mode&&v.until>s.now)blocked.add(v.targetId);
   for(const str of (p.blacklist??'').split(','))blocked.add(Number(str));
-  const stats={batch,eligible:0,reviewed:ranking.rows.length,missing:0,excluded:0,history:ranking.history===true,proceeds:ranking.proceeds===true,
+  const tips=results?.policy(actor,s.now);
+  const demote=(a,b)=>tips?Number(tips.lost(a.id))-Number(tips.lost(b.id)):0;
+  const stats={batch,cooling:0,minFF:s.preferences.modes[mode].minFF,maxFF:s.preferences.modes[mode].maxFF,rangeMiss:0,eligible:0,reviewed:ranking.rows.length,missing:0,excluded:0,history:ranking.history===true,proceeds:ranking.proceeds===true,
    inactive:p.chainInactiveDays??21,hours:mode==='mug'?activeHours(actor):null};
   const eligible=ranking.rows.filter(r=>{
    if(!Number.isFinite(r.value)||s.now>=r.ffUntil){stats.missing++;return false;}
+   if(mode==='mug'&&tips?.cooling(r.id)){stats.cooling++;return false;}
+   if(r.outside)stats.rangeMiss++;
    if(r.tier!==0||r.outside||
-      r.loss&&s.preferences.modes[mode].allowRecentLoss!==true||blocked.has(r.id)||!seen.has(r.id)||r.level<(p.minLevel??1))return false;
+      (r.loss||tips?.previous(r.id))&&s.preferences.modes[mode].allowRecentLoss!==true||blocked.has(r.id)||!seen.has(r.id)||r.level<(p.minLevel??1))return false;
    const age=s.now-seen.get(r.id);
    return mode==='chain'?age>=(p.chainInactiveDays??21)*86400000:age<=stats.hours*3600000;
   });
@@ -490,10 +596,10 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
    r.activity=minutes<1?'<1m':minutes<60?minutes+'m':minutes<1440?Math.floor(minutes/60)+'h':Math.floor(minutes/1440)+'d';
   }
   // An urgent chain temporarily supersedes even pinned and saved order.
-  if(rush)return eligible.slice(0,size);
+  if(rush)return eligible.sort(demote).slice(0,size);
   const ordered=new Set([prefer,...h.order]);
   const result=[...[...ordered].map(n=>eligible.find(r=>r.id===n)).filter(Boolean),
-   ...eligible.filter(r=>!ordered.has(r.id))].slice(0,size);
+   ...eligible.filter(r=>!ordered.has(r.id))].sort(demote).slice(0,size);
   h.order=result.map(r=>r.id);
   return result;
  }
@@ -592,4 +698,4 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
  }
  return Object.freeze({find,close(){closed=true;owner=null;busy=null;ids=[];tried.clear();}});
 }
-module.exports={rankSavedOpponents,createSavedOpponents,createCoreOutsideClient,projectCoreOutsideResponse,createCoreOutsideOpenBoundary,createCoreOutsideFinder};
+module.exports={createPersonalResults,rankSavedOpponents,createSavedOpponents,createCoreOutsideClient,projectCoreOutsideResponse,createCoreOutsideOpenBoundary,createCoreOutsideFinder};
