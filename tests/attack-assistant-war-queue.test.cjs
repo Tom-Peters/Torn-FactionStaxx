@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createWarQueue}=require('../development/attack-assistant/war-queue.cjs');
-function fixture(){
+function fixture(claimed){
  const now=Date.now(),s={actorId:1,warId:21,opponentId:91,warAt:now,now,auth:'test',epoch:'1',revision:1,pageToken:'index',
   preferences:{modes:{war:{minFF:1,maxFF:3,allowRecentLoss:false,allowHard:false}}}};
  const rows=[2,3,4,5,6,7].map(id=>({id,name:'Test '+id,hits:id===2?3:0,online:id===2||id===4||id===6,
@@ -12,7 +12,7 @@ function fixture(){
   openPage:t=>{calls.push('page '+t);return true;},request:async(route,method,auth,b,live)=>{
    assert(live());calls.push(b.action);
    if(b.action==='war-pick')return new Promise(()=>{});
-   return {at:s.now,observed:s.now,actorId:1,version:1,warId:21,opponentId:91,rows,order:'hold'};
+   return {at:s.now,observed:s.now,actorId:1,version:1,warId:21,opponentId:91,rows,claimed,order:'hold'};
   }});
  const q=make();return {q,make,s,f,screen,calls,rows,io,read:()=>q.view(1)};
 }
@@ -105,4 +105,40 @@ test('foreground retal only buzzes for a newly eligible window after opt-in, onc
  assert.equal(pulses.length,1);screen.ordinary=true;screen.state='finished';
  s.foreground=false;hit();await tick(retry);assert.equal(pulses.length,1);
  s.foreground=true;io.write=()=>{throw Error('blocked');};hit();await tick(retry);assert.equal(pulses.length,1);
+});
+test('Balanced uses the personal pick after eligibility and hard priorities, retaining score fallback',()=>{
+ const {rankWar}=require('../development/attack-assistant/war-queue.cjs');
+ const {s,f}=fixture();
+ const rows=[2,3,6].map(id=>({id,assigned:false,allocated:false,online:true,hits:0,wins:0,losses:0,firstChoice:id===3}));
+ const first=(strategy='Balanced')=>rankWar(rows,f.rows,s,{strategy,activity:'Online first'},new Set()).ready[0].id;
+ assert.equal(first(),3);assert.equal(first('Easy'),6);assert.equal(first('Respect'),2);
+ rows[0].assigned=true;assert.equal(first(),2);rows[0].assigned=false;
+ rows[1].online=false;assert.equal(first(),2);rows[1].online=true;
+ rows[2].hits=2;assert.equal(first(),6);rows[2].hits=0;
+ f.rows.delete(3);assert.equal(first(),2);
+});
+test('only a confirmed live reservation on an idle page offers a manual switch',async()=>{
+ const claimed=[],{q,s,f,screen,read,calls}=fixture(claimed);
+ Object.assign(screen,{ordinary:false,target:9,state:'idle'});
+ await q.tick();assert.equal(read().contested,undefined);
+ const item={id:9,until:s.now+18000};claimed.push(item);
+ assert.equal(read().contested,9);assert.equal(read().target.id,2);
+ assert.deepEqual(calls,['war-board']);
+ item.id=8;assert.equal(read().contested,undefined);item.id=9;
+ for(const state of ['unknown','active','finished']){
+  screen.state=state;assert.equal(read().contested,undefined);
+ }
+ screen.state='idle';item.until=s.now+40000;assert.equal(read().contested,undefined);
+ item.until=s.now+1000;s.now+=1000;assert.equal(read().contested,undefined);
+ item.until=s.now+1000;f.rows.delete(2);
+ assert.equal(q.open(1,2,[],21),false);assert.equal(read().target.id,5);
+ assert.equal(q.open(1,5,[],21),true);assert.deepEqual(calls,['war-board','page 5','war-pick']);
+});
+test('no automatic switch or early alternative with no ready opponent',async()=>{
+ const claimed=[],{q,s,f,screen,read,calls}=fixture(claimed);
+ Object.assign(screen,{ordinary:false,target:9,state:'idle'});
+ claimed.push({id:9,until:s.now+15000});
+ for(const id of [2,3,5])f.rows.delete(id);
+ await q.tick();assert.equal(read().contested,9);assert.equal(read().target,null);
+ assert.equal(q.open(1,7,[],21),false);assert.deepEqual(calls,['war-board']);
 });

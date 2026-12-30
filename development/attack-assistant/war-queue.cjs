@@ -26,9 +26,13 @@ function rankWar(rows,ff,s,config,blocked){
    !t.online&&!t.hits&&config.strategy!=='Respect'&&!['push','chain'].includes(s.order)?'Mug':'Leave';
   (t.until?soon:ready).push({...t,ff:f.ff,preference,score,finish});
  }
+ // Only one candidate per activity group gets the new Balanced preference.
+ // A blocked or unsuitable first choice falls back to personal scores.
+ const preferred=t=>config.strategy==='Balanced'&&config.activity!=='Any activity'&&
+  typeof t.firstChoice==='boolean'?t.firstChoice:!!t.preferred;
  const compare=(a,b)=>Number(b.assigned)-Number(a.assigned)||b.preference-a.preference||
   Number(b.hits>=2)-Number(a.hits>=2)||(b.hits>=2&&a.hits>=2?b.hits-a.hits:0)||
-  Number(b.allocated)-Number(a.allocated)||Number(!!b.preferred)-Number(!!a.preferred)||b.score-a.score||a.id-b.id;
+  Number(b.allocated)-Number(a.allocated)||Number(preferred(b))-Number(preferred(a))||b.score-a.score||a.id-b.id;
  ready.sort(compare);soon.sort((a,b)=>a.until-b.until||compare(a,b));
  return {ready,soon};
 }
@@ -155,6 +159,12 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   const base={mode,config,hidden:muted.size,summary:valid(board,s)?board.summary:null,war:s.warId,warning:['hold','stack','travel','turtle'].includes(warning)?warning.toUpperCase():'',
    current:info.state==='finished'?null:trail.findLast(r=>r?.id===info.target&&fresh(r.at,s.now,600000)&&['Hospitalise','Mug','Leave'].includes(r.finish))?.finish,ready:[],soon:[],safe:!!safe,active,reason:error||'Checking war'};
   if(mode!=='war'||!valid(board,s))return base;
+  // Reconcile on the destination page even when navigation discarded the POST
+  // response. A missing row or generic 409 alone never means 'teammate'.
+  const claim=info.state==='idle'&&id(info.target)&&Array.isArray(board.claimed)&&board.claimed.length<=250&&
+   !board.rows.some(t=>t.id===info.target)&&board.claimed.find(t=>t?.id===info.target&&
+    Number.isSafeInteger(t.until)&&t.until>s.now&&t.until<=board.at+30000);
+  if(claim)base.contested=claim.id;
   const f=readFF();
   if(!proof||!f?.enabled||!f.consent||proof.scope!==f.cacheScope||!fresh(proof.at,s.now,300000)||!(f.rows instanceof Map))
    return {...base,reason:error||(!board.rows.length?'No opponents':'Checking FF')};
@@ -171,8 +181,8 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
    !skips.some(r=>r.actorId===actor&&r.mode==='retaliation'&&r.targetId===t.id&&r.until>s.now)
   ).sort((a,b)=>a.retaliationUntil-b.retaliationUntil||a.ff-b.ff)[0]:null;
   const seconds=soon.length?Math.ceil((soon[0].until-s.now)/1000):0;
-  const early=seconds&&seconds<=config.lead?soon[0]:null;
-  return {...base,ready,soon,seconds,early,retal:retal?{...retal,remaining:Math.ceil((retal.retaliationUntil-s.now)/1000)}:null,target:ready[0]||early,reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
+  const early=!claim&&seconds&&seconds<=config.lead?soon[0]:null;
+  return {...base,ready,soon,seconds,early,retal:retal?{...retal,remaining:Math.ceil((retal.retaliationUntil-s.now)/1000)}:null,target:ready[0]||(claim?null:early),reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
  }
  function open(actor,target,skips,war,early=false,retaliation=false){
   const v=view(actor,skips),s=sync(),pick=retaliation?v?.retal:early?v?.early:v?.target;
@@ -184,7 +194,9 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   const item={id:target,at:s.now,finish:retaliation?'Hospitalise':pick.finish};
   try{item.ticket=io.ticket();}catch{}
   trail=[...trail.slice(-24),item];set(slot(s,'trail'),{war:s.warId,rows:trail},true);
-  if(item.ticket)try{void send(s,'war-pick',{target,ticket:item.ticket},()=>live(s,token)).catch(()=>{});}catch{}
+  if(item.ticket)try{void send(s,'war-pick',{target,ticket:item.ticket},()=>live(s,token)).catch(e=>{
+   if(e?.status===409&&live(s,token)&&trail.at(-1)===item)nextRead=0;
+  });}catch{}
   return true;
  }
  return {view,tick,open,update,mode:()=>sync()?mode:null};
