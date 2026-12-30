@@ -107,6 +107,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
   }
   const device=scenario.startsWith('device-');
   const setup=async ({s,ffCase,jobsCase})=>{
+   const wide=jobsCase==='job-ready',windowSize=wide?50:25;
    const now=Date.now(),id=ffCase==='rank-high'?321:123,token='a'.repeat(64),permissions=s.startsWith('sync-')?['personal','stats_sync','status_bar','war']:['personal','status_bar','war'],expires=now+(s.startsWith('renew')?120000:1200000);
    const calls=window.calls=[];
    let checks=0;
@@ -168,8 +169,8 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     if(find&&u.origin==='https://ffscouter.com'){
      if(u.searchParams.get('key')!==ffKey)calls.push('unexpected FFS key');
      if(path==='check-key')return res({registered:true});
-     if(['job-budget','job-ready','job-replace'].includes(jobsCase)&&path==='get-stats'&&u.searchParams.get('targets')===Array.from({length:25},(_,i)=>456+i).join(','))
-      return res(Array.from({length:25},(_,i)=>({player_id:456+i,fair_fight:i===0?1.4:i<7?1.5:5,last_updated:Date.now()-5000})));
+     if(['job-budget','job-ready','job-replace'].includes(jobsCase)&&path==='get-stats'&&u.searchParams.get('targets')===Array.from({length:windowSize},(_,i)=>456+i).join(','))
+      return res(Array.from({length:windowSize},(_,i)=>({player_id:456+i,fair_fight:i===0?1.4:wide||i<7?1.5:5,last_updated:Date.now()-5000})));
      if(path==='get-stats'&&u.searchParams.get('targets')==='456')return res([{player_id:456,fair_fight:ffCase==='rank-low'?1:ffCase==='rank-high'?5:1.4,last_updated:Date.now()-5000}]);
     }
     if(path==='me'){
@@ -197,7 +198,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     if(path==='attack-preferences'&&jobsCase==='job-ready'&&location.search.includes('sid=attack'))
      localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(22).fill(Date.now())));
     if(path==='attack-preferences'&&s==='defaults')return res({version:1,actorId:id,revision:0,values:{}});
-    if(path==='attack-preferences'&&s!=='unavailable')return res({version:1,actorId:s==='wrong'?321:id,revision:2,values:{enabled:s!=='disabled',showTopBar:true,preferredMode:find?outsideMode:s.startsWith('prep-')?'war':s==='mug'?'mug':'chain'}});
+    if(path==='attack-preferences'&&s!=='unavailable')return res({version:1,actorId:s==='wrong'?321:id,revision:2,values:{...(wide?{['modes.'+outsideMode+'.queueSize']:50}:{}),enabled:s!=='disabled',showTopBar:true,preferredMode:find?outsideMode:s.startsWith('prep-')?'war':s==='mug'?'mug':'chain'}});
     if(!['reference-data','attack-preferences'].includes(path)&&!((s==='scheduled'||s.startsWith('prep-'))&&path==='war-orders'))calls.push('unexpected GET '+s+' '+path);
     return {status:503,responseText:'{}'};
    };
@@ -211,7 +212,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     if(find&&req.action==='list'&&req.mode===outsideMode&&new URL(url).pathname.endsWith('/attack-outside-targets')&&!['auto','saved'].includes(ffCase)&&!ffCase.startsWith('rank-')){
      calls.push('empty list');return res({actorId:id,at,mode:outsideMode,candidates:[]});
     }
-    if((ffCase==='saved'||ffCase==='auto'||ffCase.startsWith('rank-'))&&new URL(url).pathname.endsWith('/attack-outside-targets')&&req.action==='list'&&req.mode===outsideMode){
+    if((ffCase==='saved'||ffCase==='auto'||ffCase.startsWith('rank-'))&&new URL(url).pathname.endsWith('/attack-outside-targets')&&req.action===(wide?'queue':'list')&&req.mode===outsideMode){
      calls.push('list '+req.mode);
      if(jobsCase==='job-retry'){
       window.allowAt=Date.now()+27000;
@@ -220,7 +221,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
      if(['job-budget','job-denied'].includes(jobsCase)&&checks===2)
       localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(22).fill(Date.now()-33000)));
      if(['job-budget','job-ready','job-replace'].includes(jobsCase)){
-      const candidates=Array.from({length:25},(_,i)=>({id:456+i,observedAt:at-(i<12?60000:3600000),level:47,lastActionAt:at-(outsideMode==='chain'?30:1)*86400000}));
+      const candidates=Array.from({length:windowSize},(_,i)=>({id:456+i,observedAt:at-(i<12?60000:3600000),level:47,lastActionAt:at-(outsideMode==='chain'?30:1)*86400000}));
       return res({actorId:id,at,mode:outsideMode,pool:{page:0,total:jobsCase==='job-budget'?82:117,recent:12,latest:at-60000,oldest:at-3600000},candidates});
      }
      return res({actorId:id,at,mode:outsideMode,pool:(ffCase.startsWith('rank-')||ffCase==='auto'&&(!jobsCase||jobsCase.startsWith('job-')))?{page:0,total:1,recent:0,latest:at-3600000,oldest:at-3600000}:undefined,candidates:[{id:456,observedAt:at-3600000,level:47,lastActionAt:at-(outsideMode==='chain'?30:1)*86400000}]});
@@ -479,7 +480,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     if(['job-ready','job-replace'].includes(factionCase)){
      await targets.locator('.fs-aa-total').filter({hasText:/^117$/}).waitFor();
      await page.waitForFunction(()=>document.querySelector('.fs-aa-bar .fs-aa-next')?.textContent.includes('FF 1.40'));
-     assert.match(await next.getAttribute('aria-label'),/7 queued/);
+     assert.match(await next.getAttribute('aria-label'),factionCase==='job-ready'?/50 queued/:/7 queued/);
      assert.deepEqual(destinations,[]);
      if(factionCase==='job-replace'){
       await bar.locator('.fs-aa-drop').tap();

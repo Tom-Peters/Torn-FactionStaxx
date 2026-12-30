@@ -1729,7 +1729,7 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
  async function guardedRequest(route,method,auth,body,beforeSend=()=>true){
   const s=current();if(!s||auth!==s.auth||!s.foreground||!Object.hasOwn(routes,route)||!routes[route].includes(method))throw denied();
   const outsideScoped=route==='attack-outside-targets';
-  if(outsideScoped&&(!body||body.version!==1||!['read','refresh','claim','list','recheck','war-board','war-pick','war-finish'].includes(body.action)||typeof beforeSend!=='function'||typeof s.pageToken!=='string'||!s.pageToken))throw denied();
+  if(outsideScoped&&(!body||body.version!==1||!['read','refresh','claim','list','queue','recheck','war-board','war-pick','war-finish'].includes(body.action)||typeof beforeSend!=='function'||typeof s.pageToken!=='string'||!s.pageToken))throw denied();
   const warAction=outsideScoped&&body.action.startsWith('war-');
   if(warAction&&(s.warId!==body.warId||!fresh(s.authorizationAt,s.now,60000)))throw denied();
   const warScoped=warAction||outsideScoped&&body?.action==='claim'&&body.mode==='chain-save'||route==='attack-war-policy'||route==='attack-discovery'||route.startsWith('attack-contribution');
