@@ -248,7 +248,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    const evidence=evidenceFor(data);
    if(!s||!current())return null;
    const result=rankSavedOpponents(rows,s,evidence,attacks,mugs,queued?300000:60000);
-   return result?{...result,live:valid}:null;
+   return result?{...result,live:valid,latestFF:()=>readFFState()?.rows}:null;
   }
   if(warIO&&nativeCombatPage&&verifyQueueViewer){
    const page=()=>{

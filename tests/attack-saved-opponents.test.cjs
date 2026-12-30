@@ -535,3 +535,27 @@ test('A fast next page can only resume its own verified completion once',async()
  const k=[...data.keys()][0];data.set(k,JSON.stringify({...JSON.parse(data.get(k)),target:34}));
  assert.equal(await send('resume',s),null);
 });
+test('Personal matchup counts reject duplicate, incoming, ambiguous and expired results',()=>{
+ const {make,data}=personal(),r=make();
+ r.accept(data(fight(1,31,'Lost'),fight(2,31,'Attacked'),fight(3,31,'Mugged'),fight(3,31,'Mugged'),
+  fight(4,31,'Stalemate'),fight(5,31,'Lost'),fight(5,31,'Mugged'),{...fight(6,31,'Lost'),attacker_id:31,defender_id:11}));
+ assert.deepEqual(r.policy(11,now).matchup(31),{wins:2,losses:1});
+ assert.equal(r.policy(11,now+90*86400000).matchup(31),null);
+ assert.equal(r.policy(12,now).matchup(31),null);
+});
+test('A local FF update invalidates an old Chain or Mug tap and the warning clears on recovery',async()=>{
+ for(const mode of ['chain','mug']){
+  const {s,mine}=member(11,mode);
+  Object.assign(s,{auth:'test',pageToken:'p',revision:1,foreground:true,enabled:true,authorizationAt:now});
+  s.preferences.modes[mode].queueSize=10;
+  let opened=false;
+  const candidates=[31,32].map(id=>({id,level:40,observedAt:now,lastActionAt:now-(mode==='chain'?28:1)*86400000}));
+  const q=createSavedOpponents({readContext:()=>s,openPage:()=>{opened=true;return true;},
+   request:async()=>({actorId:11,mode,at:now,pool:{page:0,total:2,recent:2,oldest:now,latest:now},candidates}),
+   rankPersonal:async rows=>({...rankSavedOpponents(rows,s,mine),live:()=>true,latestFF:()=>mine.rows})});
+  await q.best(11,mode,()=>true,()=>{});assert.equal(q.queue(11,mode)[0].id,31);
+  mine.rows.get(31).ff=2.2;assert.equal(q.openQueued(11,mode,31),false);assert.equal(opened,false);
+  assert.equal(q.report(11,mode).risk,'#31 · Outside FF range');assert.equal(q.queue(11,mode)[0].id,32);
+  mine.rows.get(31).ff=1.2;q.queue(11,mode);assert.equal(q.report(11,mode).risk,undefined);
+ }
+});

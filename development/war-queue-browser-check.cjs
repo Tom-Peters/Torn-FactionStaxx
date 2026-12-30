@@ -34,9 +34,10 @@ async function setup(high=false){
  };
  window.PDA_httpPost=async(url,h,body)=>{
   const req=JSON.parse(body),at=Date.now();calls.push(req.action);
-  if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',summary:{wins:2,losses:1,attempts:3,measured:3,earned:6,retals:1,retalMeasured:2},
+  const unavailable=sessionStorage.getItem('unavailable');
+  if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',summary:{wins:3,losses:0,attempts:3,measured:3,earned:6,retals:1,retalMeasured:3},
    claimed:sessionStorage.getItem('collision')?[{id:456,until:at+28000},{id:999,until:at+12000}]:[],
-   rows:[456,457,458,459,460].filter(n=>n!==456||!sessionStorage.getItem('collision')).map((n,i)=>({id:n,name:'Member '+n,online:n===457,until:n===458?at+9000:0,wins:0,losses:0,hits:1,retaliationUntil:n===456?at+120000:0}))});
+   rows:[456,457,458,459,460].filter(n=>n!==456||!sessionStorage.getItem('collision')).map((n,i)=>({id:n,name:'Member '+n,online:n===457,until:n===458?at+9000:unavailable&&n===456?at+45000:0,wins:n===457?3:0,losses:0,respect:n===457?2:null,hits:1,retaliationUntil:n===456?at+120000:0}))});
   if(high&&req.action==='list'){
    const page=req.page??0;calls.push(req.mode+'-'+page);
    const candidates=Array.from({length:page===2?1:25},(_,i)=>({id:page===2?456:600+page*25+i,level:20,
@@ -75,7 +76,17 @@ async function setup(high=false){
   const lineup=bar.locator('.fs-aa-lineup-row:visible');
   assert.deepEqual(await lineup.locator('.fs-aa-person').allTextContents(),['Member 457','Member 456','Member 459']);
   assert.equal(await lineup.locator('button,a').count(),0);
-  assert.deepEqual(await bar.locator('.fs-aa-metric strong').allTextContents(),['2W / 1L','6.00','0.080','1']);
+  assert.deepEqual(await bar.locator('.fs-aa-metric strong').allTextContents(),['3W / 0L','6.00','0.080','1']);
+  assert.match(await lineup.first().innerText(),/Win ~80%/);
+  assert.match(await lineup.first().innerText(),/~2.00 R\/attack/);
+  assert.match(await lineup.nth(1).innerText(),/need 3 results/);
+  for(const width of [320,360,390]){
+   await page.setViewportSize({width,height:780});
+   assert(await lineup.evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)));
+  }
+  const spread=bar.locator('button[aria-label^="spread"]');
+  await spread.tap();await spread.filter({hasText:'Off'}).waitFor();
+  await spread.tap();await spread.filter({hasText:'On'}).waitFor();
   const released=bar.locator('.fs-aa-release-row');
   assert.equal(await released.locator('.fs-aa-person').innerText(),'Member 458');
   assert.match(await released.locator('b').innerText(),/^[1-9]s$/);
@@ -140,6 +151,18 @@ async function setup(high=false){
   await page.waitForURL('**/loader.php?sid=attack&user2ID=456',{timeout:1500});
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('fixture-lease')),'456');
   await page.evaluate(()=>{
+   sessionStorage.setItem('unavailable','1');
+   document.querySelector('#attack-root').innerHTML='<button class="torn-btn" style="margin-top:320px">Start Fight</button>';
+  });
+  await load();
+  await bar.locator('.fs-aa-war-conflict').filter({hasText:'#456 · In hospital'}).waitFor();
+  await next.filter({hasText:'Switch target'}).waitFor();
+  assert.equal(await page.evaluate(()=>calls.includes('war-pick')),false);
+  assert.ok(page.url().endsWith('user2ID=456'));
+  console.log('PASS unsuitable target warning with no automatic switch');
+  await page.reload();
+  await page.evaluate(()=>{
+   sessionStorage.removeItem('unavailable');
    sessionStorage.setItem('collision','1');
    document.querySelector('#attack-root').innerHTML='<button class="torn-btn" style="margin-top:320px">Start Fight</button>';
   });

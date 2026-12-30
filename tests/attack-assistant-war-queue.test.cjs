@@ -220,3 +220,60 @@ test('Only a crowded, filtered offline slot moves the online reserve ahead of a 
  spare.overflow=false;assert.equal(pick(),2);spare.overflow=true;
  q.update('overflow');assert.equal(pick(),2);
 });
+
+test('Personal forecasts use decided fights, cover zero respect and avoid double-counting losses or overlapping sources',()=>{
+ const {estimateWar}=require('../development/attack-assistant/war-queue.cjs');
+ const t={id:9,wins:2,losses:1,respect:1.75},full={attempts:4,measured:4};
+ const tips={matchup:()=>({wins:15,losses:0})};
+ assert.deepEqual(estimateWar(t,full,tips),{chance:60,wins:2,losses:1,past:false,respect:1.75});
+ assert.equal(estimateWar({...t,respect:0},full).respect,0);
+ assert.equal(estimateWar({...t,losses:0},full).chance,null);
+ assert.equal(estimateWar({...t,losses:0},full,tips).past,true);
+ assert.equal(estimateWar({...t,losses:0},full,tips).respect,null);
+ for(const summary of [null,{attempts:3,measured:2},{attempts:1,measured:1}])assert.equal(estimateWar(t,summary).respect,null);
+ for(const respect of [-2,null,Infinity,NaN,'1.23'])assert.equal(estimateWar({...t,respect},full).respect,null);
+});
+test('Spread is a per-member preference and respects orders, personal filters, assignments, and designated threats',async()=>{
+ const {q,rows,read,make,f}=fixture();
+ const [threat,spare,primary,,reserve]=rows;
+ threat.firstChoice=false;primary.firstChoice=true;reserve.reserveChoice=true;reserve.firstChoice=false;
+ f.rows.get(4).ff=1.6;reserve.losses=0;spare.overflow=true;spare.firstChoice=true;
+ await q.tick();
+ assert.equal(read().target.id,3);
+ assert.equal(read().ready.some(t=>t.id===2),true);
+ q.update('spread');assert.equal(read().target.id,2);assert.equal(make().view(1).config.spread,'Off');
+ q.update('spread');primary.assigned=true;assert.equal(read().target.id,4);
+ primary.assigned=false;reserve.hits=2;assert.equal(read().target.id,6);
+ reserve.hits=0;spare.overflow=false;
+ const {rankWar}=require('../development/attack-assistant/war-queue.cjs');
+ const {s}=fixture();
+ const pick=order=>rankWar(rows,f.rows,{...s,order},read().config,new Set()).ready[0].id;
+ assert.equal(pick('suppression'),2);assert.equal(pick('attack'),4);
+ f.rows.delete(4);assert.equal(pick('attack'),6);
+});
+test('Changed suggestions report a reason briefly and cannot open from an old tap',async()=>{
+ const {q,read,s,f,calls,rows}=fixture();
+ await q.tick();assert.equal(read().target.id,2);
+ f.rows.get(2).ff=2.2;
+ assert.equal(read().risk,'#2 · Outside FF range');
+ assert.equal(q.open(1,2,[],21),false);
+ s.now+=8000;assert.equal(read().risk,undefined);
+ f.rows.get(2).ff=1.5;assert.equal(read().target.id,2);
+ rows[0].until=s.now+16000;
+ assert.equal(read().risk,'#2 · In hospital');
+ rows[0].until=0;assert.equal(read().risk,undefined);
+ assert.equal(q.update('hide',{target:2,war:21}),true);assert.equal(read().risk,undefined);
+ assert.deepEqual(calls,['war-board']);
+});
+test('Idle destination explains hospital, stale data and missed availability separately from reservations',async()=>{
+ const claimed=[],{q,screen,s,read,rows,calls}=fixture(claimed);
+ await q.tick();assert.equal(q.open(1,2,[],21),true);
+ Object.assign(screen,{ordinary:false,state:'idle',target:2});
+ assert.equal(read().risk,undefined);
+ rows[0].until=s.now+30000;assert.equal(read().risk,'#2 · In hospital');
+ rows.shift();assert.equal(read().risk,'#2 · No longer listed');
+ claimed.push({id:2,until:s.now+12000});assert.equal(read().contested,2);assert.equal(read().risk,undefined);
+ s.now+=61000;assert.match(read().risk,/unavailable/);
+ for(const state of ['unknown','active','finished']){screen.state=state;assert.equal(read().risk,undefined);}
+ assert.deepEqual(calls,['war-board','page 2','war-pick']);
+});
