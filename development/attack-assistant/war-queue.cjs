@@ -3,7 +3,7 @@ const {retaliationHaptic}=require('./top-bar-presentation.cjs');
 // Advisory page links only. Keep FF, settings and tab history private to the viewer.
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(t,n,ms)=>Number.isSafeInteger(t)&&t>0&&t<=n&&n-t<ms;
-const choices={strategy:['Balanced','Easy','Respect'],activity:['Online first','Offline first','Any activity'],lead:[10,5,15,30,0]};
+const choices={strategy:['Balanced','Easy','Respect'],activity:['Online first','Offline first','Any activity'],lead:[10,5,15,30,0],overflow:['Auto','Off']};
 const modes=['war','chain','mug'];
 function rankWar(rows,ff,s,config,blocked){
  const p=s.preferences.modes.war,ready=[],soon=[];
@@ -26,10 +26,17 @@ function rankWar(rows,ff,s,config,blocked){
    !t.online&&!t.hits&&config.strategy!=='Respect'&&!['push','chain'].includes(s.order)?'Mug':'Leave';
   (t.until?soon:ready).push({...t,ff:f.ff,preference,score,finish});
  }
- // Only one candidate per activity group gets the new Balanced preference.
+ // Prefer the assigned starting point and its local backup in a busy pool.
  // A blocked or unsuitable first choice falls back to personal scores.
  const preferred=t=>config.strategy==='Balanced'&&config.activity!=='Any activity'&&
-  typeof t.firstChoice==='boolean'?t.firstChoice:!!t.preferred;
+  typeof t.firstChoice==='boolean'?(t.firstChoice?2:t.reserveChoice===true?1:0):Number(!!t.preferred);
+ // Auto moves one eligible, uncontested offline opponent up only under
+ // estimated pressure. Keep explicit orders, allocations and repeat threats.
+ if(config.overflow==='Auto'&&config.activity==='Online first'&&config.strategy==='Balanced'&&
+    ready.some(t=>t.online)&&!ready.some(t=>t.assigned||t.allocated||t.online&&t.hits>=2)){
+  const spare=ready.find(t=>!t.online&&t.firstChoice===true&&t.overflow===true);
+  if(spare){spare.preference=2;spare.fallback=true;}
+ }
  const compare=(a,b)=>Number(b.assigned)-Number(a.assigned)||b.preference-a.preference||
   Number(b.hits>=2)-Number(a.hits>=2)||(b.hits>=2&&a.hits>=2?b.hits-a.hits:0)||
   Number(b.allocated)-Number(a.allocated)||Number(preferred(b))-Number(preferred(a))||b.score-a.score||a.id-b.id;
@@ -182,7 +189,8 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   ).sort((a,b)=>a.retaliationUntil-b.retaliationUntil||a.ff-b.ff)[0]:null;
   const seconds=soon.length?Math.ceil((soon[0].until-s.now)/1000):0;
   const early=!claim&&seconds&&seconds<=config.lead?soon[0]:null;
-  return {...base,ready,soon,seconds,early,retal:retal?{...retal,remaining:Math.ceil((retal.retaliationUntil-s.now)/1000)}:null,target:ready[0]||(claim?null:early),reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
+  const releases=soon.filter(t=>t.until-s.now<=30000).map(t=>({id:t.id,name:t.name,ff:t.ff,seconds:Math.ceil((t.until-s.now)/1000)}));
+  return {...base,ready,soon,seconds,early,releases,retal:retal?{...retal,remaining:Math.ceil((retal.retaliationUntil-s.now)/1000)}:null,target:ready[0]||(claim?null:early),reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
  }
  function open(actor,target,skips,war,early=false,retaliation=false){
   const v=view(actor,skips),s=sync(),pick=retaliation?v?.retal:early?v?.early:v?.target;

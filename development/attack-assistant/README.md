@@ -401,3 +401,15 @@ An idle attack page can show a teammate reservation from the latest authenticate
 Synthetic comparison against 0.8.76 used 100 online members and 100 opponents for 12 rounds, changing activity and hospital availability, personal FF, losses and possible retaliations. Simultaneous requests contested 638 of 1,200 picks (previously 840). Groups of ten refreshing between groups contested 252 (previously 299). This is a stress fixture, not a live rate estimate. No duplicate active leases. Browser checks simulate manual switches with a stalled reservation. Physical Torn PDA acceptance is outstanding.
 
 Deploy CoreStaxx #275 first. Revert the installer to a1aaa57d if necessary.
+
+### 0.8.78 · Crowded War queues and personal results
+
+In Balanced with Online first, Auto fallback is on by default and can be switched off in the mode menu. When the board estimates more available teammates than free online targets it can suggest an offline opponent. It never changes a hard assignment or displaces an allocated target or repeat online threat. Every pick still passes the viewer's personal FF, history, skip and eligibility checks. Pressure is an estimate from the shared roster and assignments. No extra lookups run on tap.
+
+The menu lists eligible opponents due out of hospital within 30 seconds. A countdown reaching zero removes the estimate. The opponent needs fresh evidence before appearing as ready. Early opening is still a separate manual choice.
+
+My war displays personal ranked results only. Retaliations require a win with an explicit bonus in the combat record. Missing historical evidence is shown as incomplete. Respect per energy assumes 25E per recorded attempt and is omitted with incomplete respect. No actual energy spend is inferred.
+
+Synthetic tests used 100 online members, 100 rotating opponents, hospital releases, possible retaliations and 12 rounds. First-choice conflicts fell from 638 to 439 with all members choosing simultaneously and from 252 to 220 in groups of ten. The group simulation also had fewer available alternatives after a clash. A simulated switch can itself be contested. No duplicate reservations occurred. Mobile checks at 320, 360 and 390 CSS pixels cannot establish physical Torn PDA acceptance.
+
+Release after CoreStaxx #276. Roll back the installer to 70633350 if needed.
