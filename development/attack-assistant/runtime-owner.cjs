@@ -13,7 +13,11 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
   const scope=transport.acquireScope();if(!scope)return null;
   let e=null;
   try{
-   const base=factories.createRuntime({readState:transport.guardedState,request,clock});
+   const base=factories.createRuntime({readState:()=>{
+    const state=transport.guardedState();
+    return candidate?.readVerifiedPhase&&state?.verified?.war?.mode==='war'?
+     {...state,verified:candidate.readVerifiedPhase(state.verified)}:state;
+   },request,clock});
    // In the installed owner the Settings bridge is the sole policy source.
    // The legacy isolated loader remains testable but cannot feed this owner.
    const runtime={...base,load:kind=>kind==='policy'?Promise.resolve(false):base.load(kind),snapshot(){

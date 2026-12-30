@@ -1,0 +1,152 @@
+'use strict';
+// Advisory page links only. Keep FF, settings and tab history private to the viewer.
+const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
+const fresh=(t,n,ms)=>Number.isSafeInteger(t)&&t>0&&t<=n&&n-t<ms;
+const choices={strategy:['Balanced','Easy','Respect'],activity:['Online first','Offline first','Any activity'],lead:[10,5,15,30,0]};
+const modes=['war','chain','mug'];
+function rankWar(rows,ff,s,config,blocked){
+ const p=s.preferences.modes.war,ready=[],soon=[];
+ const low=p.minFF,high=s.maxFF??Math.max(low,2);
+ const excluded=new Set(String(s.preferences.outsideTargets?.blacklist||'').split(',').map(Number));
+ for(const t of rows){
+  if(!id(t.id)||t.id===s.actorId||blocked.has(t.id)||excluded.has(t.id))continue;
+  const f=ff.get(t.id);
+  if(!Number.isFinite(f?.ff)||!fresh(f.at,s.now,86400000)||!fresh(f.updatedAt,s.now,2419200000)||f.updatedAt>f.at)continue;
+  const proven=t.wins>0||t.priorWin===true;
+  if(f.ff<low||f.ff>3||f.ff>high&&!(s.maxFF==null&&proven)||f.ff>2&&!proven&&!p.allowHard)continue;
+  if((t.losses>0||t.previousLoss)&&!p.allowRecentLoss)continue;
+  if(t.until&&(!Number.isSafeInteger(t.until)||t.until<=s.now))continue;
+  const preference=config.activity==='Any activity'?0:Number((config.activity==='Online first')===t.online);
+  const reliability=(t.wins+1)/(t.wins+t.losses+2);
+  const yieldValue=Number.isFinite(t.respect)?Math.min(5,t.respect):f.ff;
+  const score=config.strategy==='Easy'?-f.ff:config.strategy==='Respect'?yieldValue:
+   2*reliability+Number(proven)*0.4+yieldValue*0.35-Math.max(0,f.ff-1.6)*0.8+Math.min(t.hits,3)*0.1;
+  const finish=t.hits>=2||t.online&&t.hits>0||s.order==='suppression'?'Hospitalise':
+   !t.online&&!t.hits&&config.strategy!=='Respect'&&!['push','chain'].includes(s.order)?'Mug':'Leave';
+  (t.until?soon:ready).push({...t,ff:f.ff,preference,score,finish});
+ }
+ const compare=(a,b)=>Number(b.assigned)-Number(a.assigned)||b.preference-a.preference||
+  Number(b.allocated)-Number(a.allocated)||Number(!!b.preferred)-Number(!!a.preferred)||b.score-a.score||a.id-b.id;
+ ready.sort(compare);soon.sort((a,b)=>a.until-b.until||compare(a,b));
+ return {ready,soon};
+}
+function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage,page,refresh}){
+ let owner=null,board=null,nextRead=0,op=null,config={},mode,trail=[],proof=null,ffDue=0,error='',lastOpen=0;
+ const get=(key,tab=false)=>{try{return io.read(key,tab);}catch{return null;}};
+ const set=(key,value,tab=false)=>{try{io.write(key,value,tab);}catch{}};
+ const slot=(s,kind)=>'fs-aa-war-'+kind+'-'+s.actorId;
+ function sync(){
+  const s=current();
+  if(!s||!id(s.warId)||!id(s.opponentId)||!fresh(s.warAt,s.now,600000))return null;
+  if(!owner||['actorId','warId','opponentId','auth','epoch','revision'].some(k=>owner[k]!==s[k])){
+   owner={...s};nextRead=ffDue=lastOpen=0;board=op=proof=null;error='';
+   const local=get(slot(s,'settings'))||{},saved=get(slot(s,'mode')),last=get(slot(s,'trail'),true);
+   mode=saved?.war===s.warId&&modes.includes(saved.mode)?saved.mode:'war';
+   config=Object.fromEntries(Object.entries(choices).map(([k,v])=>[k,v.includes(local[k])?local[k]:v[0]]));
+   trail=last?.war===s.warId&&Array.isArray(last.rows)?last.rows.slice(-25):[];
+   // A stored opponent never supplies a target or authorises a reservation.
+  }
+  return s;
+ }
+ function update(key,value){
+  const s=sync();if(!s)return false;
+  if(key==='mode'){
+   if(!modes.includes(value))return false;
+   mode=value;set(slot(s,'mode'),{war:s.warId,mode});nextRead=0;
+  }else{
+   if(!Object.hasOwn(choices,key))return false;
+   const values=choices[key];config={...config,[key]:values[(values.indexOf(config[key])+1)%values.length]};
+   set(slot(s,'settings'),config);
+  }
+  return true;
+ }
+ const live=(s,token)=>{const a=sync();return !!a&&owner===token&&s.pageToken===a.pageToken;};
+ const send=(s,action,fields,ok)=>request('attack-outside-targets','POST',s.auth,{version:1,action,warId:s.warId,...fields},ok);
+ function valid(b,s){
+  return b?.version===1&&b.actorId===s.actorId&&b.warId===s.warId&&b.opponentId===s.opponentId&&
+   fresh(b.at,s.now,60000)&&fresh(b.observed,s.now,360000)&&Array.isArray(b.rows)&&b.rows.length<=250&&
+   b.rows.every(r=>id(r?.id)&&r.id!==s.actorId&&typeof r.name==='string'&&typeof r.online==='boolean'&&
+    [r.hits,r.wins,r.losses,r.until].every(n=>Number.isSafeInteger(n)&&n>=0))&&new Set(b.rows.map(r=>r.id)).size===b.rows.length;
+ }
+ function held(s){
+  const target=page().target;
+  const item=trail.findLast(r=>r?.id===target&&fresh(r.at,s.now,30000));
+  return item&&/^[a-f0-9]{32}$/.test(item.ticket)?item:null;
+ }
+ function finish(s){
+  const item=held(s);
+  if(!item||item.done||page().state!=='finished')return;
+  item.done=true;
+  const token=owner;
+  void send(s,'war-finish',{target:item.id,ticket:item.ticket},()=>live(s,token)).catch(()=>{});
+  nextRead=0;
+ }
+ async function tick(){
+  const s=sync();if(!s)return;
+  finish(s);
+  if(op||mode!=='war')return;
+  const token=owner,job={};op=job;
+  const ok=()=>live(s,token)&&op===job&&mode==='war';
+  try{
+   if(s.now>=nextRead){
+    nextRead=s.now+15000;
+    const b=await send(s,'war-board',{},ok);
+    if(!ok())return;
+    if(!valid(b,sync()))throw Error('Board unavailable');
+    board=b;error='';refresh();
+   }
+   if(!board?.rows.length||s.now<ffDue)return;
+   ffDue=s.now+30000;
+   if(!prepare(s.actorId)) {error='Check FFScouter';return;}
+   const f=readFF();
+   if(!f?.cacheScope||!f.enabled||!f.consent){error='Check FFScouter';return;}
+   const same=()=>ok()&&readFF()?.cacheScope===f.cacheScope;
+   const at=await verify(same,m=>{if(ok())error=m;});
+   if(!at||!same()){proof=null;return;}
+   proof={at,scope:f.cacheScope};error='';
+   if(!f.busy&&s.now>=f.cooldownUntil){
+    ffDue=s.now+60000;
+    await offer({actorId:s.actorId,ids:board.rows.map(t=>t.id),key:f.key,cacheScope:f.cacheScope,combatEpoch:f.combatEpoch,live:same});
+   }else ffDue=Math.max(s.now+2000,f.cooldownUntil);
+  }catch(e){
+   if(ok()){
+    if([401,403,409].includes(e?.status))board=null;
+    error=e?.status===429?'Retrying later':'Checking war';
+    nextRead=s.now+30000;
+   }
+  }finally{if(op===job){op=null;if(live(s,token))refresh();}}
+ }
+ function view(actor,skips=[]){
+  const s=sync();if(!s||actor!==s.actorId)return null;
+  const info=page(),active=info.state==='active',safe=info.ordinary||['idle','finished'].includes(info.state);
+  const warning=(valid(board,s)&&board.order)||s.order;
+  const base={mode,config,war:s.warId,warning:['hold','stack','travel','turtle'].includes(warning)?warning.toUpperCase():'',
+   current:info.state==='finished'?null:trail.findLast(r=>r?.id===info.target&&fresh(r.at,s.now,600000)&&['Hospitalise','Mug','Leave'].includes(r.finish))?.finish,ready:[],soon:[],safe:!!safe,active,reason:error||'Checking war'};
+  if(mode!=='war'||!valid(board,s))return base;
+  const f=readFF();
+  if(!proof||!f?.enabled||!f.consent||proof.scope!==f.cacheScope||!fresh(proof.at,s.now,300000)||!(f.rows instanceof Map))
+   return {...base,reason:error||(!board.rows.length?'No opponents':'Checking FF')};
+  const blocked=new Set([info.target]);
+  for(const r of trail)if(fresh(r?.at,s.now,60000))blocked.add(r.id);
+  for(const r of skips)if(r.actorId===actor&&r.mode==='war'&&r.until>s.now)blocked.add(r.targetId);
+  const {ready,soon}=rankWar(board.rows,f.rows,{...s,order:warning},config,blocked);
+  const seconds=soon.length?Math.ceil((soon[0].until-s.now)/1000):0;
+  const early=seconds&&seconds<=config.lead?soon[0]:null;
+  return {...base,ready,soon,seconds,early,target:ready[0]||early,reason:error||(!board.rows.length?'No opponents':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
+ }
+ function open(actor,target,skips,war,early=false){
+  const v=view(actor,skips),s=sync(),pick=early?v?.early:v?.target;
+  if(!s||!v?.safe||s.warId!==war||mode!=='war'||!id(target)||pick?.id!==target||s.now-lastOpen<1500)return false;
+  const token=owner;
+  // Dispatch the browser navigation first. Never await the claim or retry a click.
+  if(!openPage(target,actor))return false;
+  lastOpen=s.now;
+  const item={id:target,at:s.now,finish:pick.finish};
+  try{item.ticket=io.ticket();}catch{}
+  trail=[...trail.slice(-24),item];set(slot(s,'trail'),{war:s.warId,rows:trail},true);
+  if(item.ticket)try{void send(s,'war-pick',{target,ticket:item.ticket},()=>live(s,token)).catch(()=>{});}catch{}
+  return true;
+ }
+ return {view,tick,open,update,mode:()=>sync()?mode:null};
+}
+module.exports={rankWar,createWarQueue};

@@ -24,8 +24,9 @@ const {createOutsideDiscovery,agreedKickoff}=require('./discovery.cjs');
 const {rankSavedOpponents,createSavedOpponents,createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoundary}=require('./outside-core-client.cjs');
 const {createNativeAttackActions}=require('./native-actions.cjs');
 const {routeTarget,observeCombatPage,createCombatPageSampler}=require('./combat-page.cjs');
+const {createWarQueue}=require('./war-queue.cjs');
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
-function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,verifyFFOwner,verifyQueueViewer,queueCache,readTrail,writeTrail,offerOutsideRead,prepareRanking,readPersonalLog,readOutsidePolicy,useCoreOutside=false,nativeActions,nativeCombatPage,offerOwnLocation}={}){
+function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,verifyFFOwner,verifyQueueViewer,warIO,queueCache,readTrail,writeTrail,offerOutsideRead,prepareRanking,readPersonalLog,readOutsidePolicy,useCoreOutside=false,nativeActions,nativeCombatPage,offerOwnLocation}={}){
  const preferencePolicy=createAttackPreferencePolicy();
  let outside=null,core=null,finder=null,nativeActionOwner=null;
  function outsideContext(requestedMode){
@@ -45,8 +46,41 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   }catch{return null;}
  }
  const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
+ let warQueue=null,prewarDue=0;
+ function warContext(){
+  const s=isAdmitted()===true?runtime.current():null;
+  if(!s?.warId||!s.foreground||!isHostAvailable(s)||document.visibilityState!=='visible'||document.hasFocus?.()!==true||
+     !Number.isSafeInteger(s.authorizationAt)||s.now<s.authorizationAt||s.now-s.authorizationAt>=60000)return null;
+  const r=runtime.snapshot(),raw=readInput(s),w=raw?.verified?.war;
+  if(!r?.preferenceRecord||r.actorId!==s.actorId||s.epoch!==r.epoch||s.pageToken!==r.pageToken||
+     w?.mode!=='war'||w.warId!==s.warId||raw.session?.token!==s.auth||raw.scope?.consent!==true||raw.scope?.permitted!==true||
+     !Number.isSafeInteger(w.startAt)||w.startAt<=0||w.startAt>s.now)return null;
+  const record=preferencePolicy.record(r.preferenceRecord,s.actorId),preferences=preferencePolicy.runtime(record.values);
+  if(!preferences.enabled||!preferences.showTopBar)return null;
+  return {...s,preferences,maxFF:record.values['modes.war.maxFF'],revision:record.revision,opponentId:w.opponentId,
+   order:raw.adviceReference?.override?.order||raw.adviceReference?.order};
+ }
+ // Use only already-observed pre-war opponents. No early page links or claims.
+ async function warmWar(s){
+  if(!warIO||!s?.foreground||s.warId||s.now<prewarDue)return;
+  const r=runtime.snapshot()?.preferenceRecord,raw=readInput(s),w=raw?.verified?.war;
+  if(!r?.values?.enabled||r.values.showTopBar===false||!agreedKickoff(raw?.verified,s.now)||w.startAt-s.now>3600000)return;
+  const ids=warIO.prewar(s.now).filter(n=>Number.isSafeInteger(n)&&n>0&&n!==s.actorId).slice(0,205);
+  if(!ids.length||!prepareRanking(s.actorId))return;
+  const f=readFFState();if(!f?.enabled||!f.consent||f.busy||f.cooldownUntil>s.now)return;
+  prewarDue=s.now+60000;
+  const live=()=>{const a=runtime.current();return a?.foreground&&a.auth===s.auth&&a.actorId===s.actorId&&a.pageToken===s.pageToken&&
+   a.epoch===s.epoch&&!a.warId&&a.now<w.startAt&&readInput(a)?.verified?.war?.warId===w.warId&&
+   runtime.snapshot()?.preferenceRecord?.values?.enabled===true&&readFFState()?.cacheScope===f.cacheScope;};
+  if(await verifyQueueViewer(live,()=>{})&&live())await offerNativeFF({actorId:s.actorId,ids,key:f.key,cacheScope:f.cacheScope,combatEpoch:f.combatEpoch,live});
+ }
  function locationContext(){
   const s=isAdmitted()===true?runtime.current():null,r=runtime.snapshot();
+  if(s?.warId){
+   const mode=warQueue?.mode(),active=warContext();
+   if(!active||!['chain','mug'].includes(mode))return null;
+   return {...active,mode,enabled:true,phase:'war',schedule:s.warId};
+  }
   if(!s||s.foreground!==true||s.warId!==null||isHostAvailable(s)!==true||r?.actorId!==s.actorId||r.epoch!==s.epoch||r.pageToken!==s.pageToken||!r.preferenceRecord)return null;
   const pref=preferencePolicy.runtime(preferencePolicy.record(r.preferenceRecord,s.actorId).values),raw=readInput(s),phase=raw?.verified?.war;
   const scheduled=agreedKickoff(raw?.verified,s.now);
@@ -198,6 +232,16 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    const result=rankSavedOpponents(rows,s,evidence,attacks,mugs,queued?300000:60000);
    return result?{...result,live:valid}:null;
   }
+  if(warIO&&nativeCombatPage&&verifyQueueViewer){
+   const page=()=>{
+    const href=nativeCombatPage.href(),o=observeCombatPage({document,href,readStyle:nativeCombatPage.readStyle,actorId:runtime.current()?.actorId});
+    return {...o,target:routeTarget(href)};
+   };
+   warQueue=createWarQueue({current:warContext,io:warIO,request:runtime.request,readFF:readFFState,
+    prepare:prepareRanking,verify:verifyQueueViewer,offer:offerNativeFF,page,
+    openPage:target=>nativeActions.openAttackPage('/loader.php?sid=attack&user2ID='+target)===true,
+    refresh:()=>entry.onNativeRefresh()});
+  }
   const savedOpponents=createSavedOpponents({readContext:locationContext,request:runtime.request,rankPersonal,queueCache,readTrail,writeTrail,
    currentTarget:()=>routeTarget(nativeCombatPage?.href()),
    openPage:(target,actorId)=>{
@@ -230,7 +274,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
     if(visible()&&canPrepare(actor,mode))entry.onNativeRefresh();
    });
   }
-  providerServices={...providerServices,...boundary,savedOpponents:{...savedOpponents,warm,canPrepare,viewer,sameViewer:v=>!!v&&v===viewer()},
+  providerServices={...providerServices,...boundary,savedOpponents:{...savedOpponents,warQueue,warm,canPrepare,viewer,sameViewer:v=>!!v&&v===viewer()},
    canFindOutside:mode=>usingPool(mode)||!!outsideContext(mode)||manualLookup(mode),
    findOutside:async({actorId,mode,signal,notice=()=>{},savedId,automatic=false,skips:omitted,excludeId,omit,onPick,locationOnly=false})=>{
     if(signal?.aborted)return false;
@@ -300,7 +344,8 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
  const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
- return Object.freeze({...entry,async onShellTick(){const result=await entry.onShellTick();if(result&&ownLocation&&!usingPool()&&await ownLocation.tick())entry.onNativeRefresh();if(result&&outside&&await outside.tick())entry.onNativeRefresh();return result;},readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},readCombatPageStatus:()=>combatPage?.status()??null,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();outside?.close();core?.close();finder?.close();nativeActionOwner?.close();combatPage?.close();ownLocation?.close();}});
+ return Object.freeze({...entry,async onShellTick(){const result=await entry.onShellTick();if(result&&warQueue){void warQueue.tick().catch(()=>{});void warmWar(runtime.current()).catch(()=>{});}
+ if(result&&ownLocation&&!runtime.current()?.warId&&!usingPool()&&await ownLocation.tick())entry.onNativeRefresh();if(result&&outside&&await outside.tick())entry.onNativeRefresh();return result;},readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},readCombatPageStatus:()=>combatPage?.status()??null,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();outside?.close();core?.close();finder?.close();nativeActionOwner?.close();combatPage?.close();ownLocation?.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy({memberDefaults:true})});}
 module.exports={createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createAttackSettingsPreview,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell,createWarPolicyBridge};

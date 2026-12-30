@@ -1,0 +1,85 @@
+'use strict';
+// Isolated PDA simulation. Intercept every navigation and mock all provider calls.
+const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
+const installer=fs.readFileSync(process.argv[2]||'FactionStaxx.user.js','utf8').replace('###PDA-APIKEY###','abcdefghijklmnop');
+async function setup(){
+ const id=123,now=Date.now(),permissions=['personal','status_bar','war'],token='a'.repeat(64);
+ window.calls=[];
+ for(const purpose of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+purpose+'-consent-'+id,'0');
+ localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
+ for(const k of ['ff','ff-consent'])localStorage.setItem('fs-combat-'+id+'-'+k,'1');
+ sessionStorage.setItem('factionstaxx-verified-session-v1',JSON.stringify({id,token,expires:now+900000,attackChoices:{permissions:JSON.stringify(permissions),featureConsent:true,attackDeveloperOptIn:true}}));
+ const grant={version:1,playerId:id,enabled:true,audience:'member',modules:['feature.attack-assistant']};
+ const member={id,name:'Fixture',permissions,groups:['member'],collectionEnabled:false,competitionsEnabled:false,
+ war:{phase:'war',mode:'war',warId:42,opponentId:987,startAt:now-120000,observed:now},attackAssistantPilot:grant};
+ const res=data=>({status:200,responseText:JSON.stringify(data)});
+ function torn(u){
+  if(u.pathname.endsWith('/basic'))return {profile:{id,name:'Fixture',status:{state:'Okay',until:null}}};
+  if(u.pathname.endsWith('/faction'))return {faction:{id:57819,position:'Member'}};
+  return {energy:{current:0,maximum:150},cooldowns:{drug:0,medical:0,booster:0}};
+ }
+ window.fetch=async url=>({ok:true,status:200,json:async()=>torn(new URL(url))});
+ window.PDA_httpGet=async url=>{
+  const u=new URL(url),path=u.pathname.split('/').at(-1);calls.push(path);
+  if(u.origin==='https://api.torn.com')return res(torn(u));
+  if(path==='me')return res(member);
+  if(path==='check-key')return res({registered:true});
+  if(path==='get-stats')return res(u.searchParams.get('targets').split(',').map(n=>({player_id:+n,fair_fight:1.4,last_updated:Date.now()-1500})));
+  if(path==='attack-preferences')return res({actorId:id,version:1,revision:2,values:{enabled:true,showTopBar:true,preferredMode:'chain'}});
+  return {status:503,responseText:'{}'};
+ };
+ window.PDA_httpPost=async(url,h,body)=>{
+  const req=JSON.parse(body),at=Date.now();calls.push(req.action);
+  if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',
+   rows:[456,457,458].map((n,i)=>({id:n,name:'Member '+n,online:i===1,until:i===2?at+9000:0,wins:0,losses:0,hits:1}))});
+  if(req.action==='list')return res({actorId:id,mode:req.mode,at,candidates:[{id:456,observedAt:at-1000,level:20,lastActionAt:at-(req.mode==='chain'?25:1)*86400000}],pool:{page:0,total:1,recent:1,oldest:at-1000,latest:at-1000}});
+  if(req.action==='war-pick'){sessionStorage.setItem('fixture-lease',String(req.target));return new Promise(()=>{});}
+  return res({});
+ };
+}
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.FS_CHROMIUM_EXECUTABLE||undefined});
+ const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+ page.setDefaultTimeout(7000);
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ page.on('dialog',async d=>{errors.push(d.type()+' '+d.message());await d.dismiss();});
+ await page.route('**/*',r=>{
+  const u=new URL(r.request().url());
+  if(r.request().isNavigationRequest()&&u.origin==='https://www.torn.com')return r.fulfill({contentType:'text/html',body:'<!DOCTYPE html><meta name="viewport" content="width=device-width,initial-scale=1"><main id="mainContent">Fixture</main>'+(u.pathname==='/loader.php'?'<div id="attack-root"><button class="torn-btn">Escape</button></div>':'')});
+  return r.abort();
+ });
+ try{
+  await page.goto('https://www.torn.com/index.php');
+  const load=async()=>{await page.evaluate(setup);await page.addScriptTag({content:installer});};
+  await load();
+  const bar=page.locator('.fs-aa-bar:visible'),next=bar.locator('.fs-aa-next'),drop=bar.locator('.fs-aa-drop');
+  await next.filter({hasText:'Online'}).waitFor();
+  assert.equal(await bar.locator('.fs-aa-war-warning').innerText(),'HOLD');
+  assert(await next.isEnabled());
+  await drop.tap();
+  await bar.getByText('Mug',{exact:true}).tap();
+  await next.filter({hasText:'Open Next'}).waitFor();
+  await page.reload();await load();
+  await next.filter({hasText:'Open Next'}).waitFor();
+  assert.equal(await drop.innerText(),'Mug');
+  await drop.tap();await bar.locator('.fs-aa-mode').filter({hasText:'War'}).tap();
+  await next.filter({hasText:'Online'}).waitFor();
+  const start=Date.now();
+  await next.tap();
+  await page.waitForURL('**/loader.php?sid=attack&user2ID=457',{timeout:1500});
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('fixture-lease')),'457');
+  console.log('Navigation with a stalled reservation (ms)',Date.now()-start);
+  await load();
+  await next.filter({hasText:'Fighting'}).waitFor();
+  assert(await next.isDisabled());
+  assert.match(await bar.locator('.fs-aa-war-detail').innerText(),/Hospitalise/);
+  await page.evaluate(()=>{document.querySelector('#attack-root').innerHTML='<div>The fight is over. <a href="/loader.php?sid=attackLog&ID=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">View Log</a></div>';});
+  await next.filter({hasText:'Offline'}).waitFor();
+  await page.waitForFunction(()=>calls.includes('war-finish'));
+  assert(await next.isEnabled());
+  assert.deepEqual(errors,[]);
+  console.log('PASS War kickoff, advisory Hold, Mug across reload, zero energy, manual open, active fight, finish and backup');
+ }catch(e){console.log(errors,await page.evaluate(()=>[window.calls,document.querySelector('#factionstaxx-status-host')?.innerText?.slice(0,300)]));throw e;}
+ finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
