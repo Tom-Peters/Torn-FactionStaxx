@@ -165,7 +165,7 @@ function fsAttackReadCommandGeometry(){return {readStyle:n=>getComputedStyle(n),
 function fsAttackUseCommandStyles(){if(!style?.isConnected)throw Error('Command styles unavailable');return ()=>{};}
 function fsAttackOpenNativePage(path){try{if(!/^\/loader\.php\?sid=attack&user2ID=[1-9]\d{0,9}$/.test(path)||!['https://www.torn.com','https://torn.com'].includes(location.origin))return false;location.assign(path);return true;}catch{return false;}}
 function fsAttackOpenCombatSettings(tab){try{if(document.hidden||barResuming||!statusBarAllowed()||!session?.token||!['personal','status_bar','war'].every(k=>verified?.permissions?.includes(k)))return false;const id=identity.id,auth=session.token;open(true);if(identity?.id!==id||session?.token!==auth||!fsUiAllowed('@settings'))return false;void fsUiGo({key:'@settings',tab:tab==='ffscouter'?'ffscouter':'attack'}).catch(()=>{});return true;}catch{return false;}}
-function fsAttackRuntimeOwner(){try{const transport=fsAttackTransportOwner();if(transport?.approvedPlayer()==null)return null;if(!fsAttackRuntimeInstance){const manager={snapshot:()=>({revision:0,contexts:[],foreground:transport.guardedState().foreground===true}),subscribe:()=>()=>{}};fsAttackRuntimeInstance=fsCreateAttackRuntimeOwner({transport,factories:fsCreateAttackAssistantFactories(),manager,request:v3Request,readFaction:()=>faction,candidate:{document,readVerifiedPhase:fsAttackPhaseForScope,readInput:fsAttackReadNativeInput,readStatusHost:fsAttackReadStatusHost,isHostAvailable:s=>fsAttackReadStatusHost(s)!==null,helpers:{place:fsNativePlace,baseDecision:fsWarBaseDecision,personalQueue:(...args)=>fsPersonalQueue(...args)},warIO:{vibrate:pattern=>{if(document.visibilityState==='visible'&&document.hasFocus()&&typeof navigator.vibrate==='function')navigator.vibrate(pattern);},nativeChain:now=>{const c=fsChainSnapshot(now);return c?.source==='native'?c:null;},read:(k,tab)=>JSON.parse((tab?sessionStorage:localStorage).getItem(k)),write:(k,v,tab)=>(tab?sessionStorage:localStorage).setItem(k,JSON.stringify(v)),ticket:()=>Array.from(window.crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join(''),prewar:now=>Array.from(fsPrewarRosterValue('roster',now,90000)?.keys()||[])},services:{readGeometry:fsAttackReadCommandGeometry,installStyles:fsAttackUseCommandStyles},nativeActions:{recheckPhase:s=>fsAttackRecheckPhase(s),openAttackPage:fsAttackOpenNativePage,openCombatSettings:fsAttackOpenCombatSettings,readEnergy:()=>fsReadNativeEnergy(document),confirmNavigation:target=>window.confirm('Combat status is unknown here. Open the attack page for #'+target+'? You still start the fight manually.')},nativeCombatPage:{href:()=>location.href,readStyle:n=>getComputedStyle(n)},readFFState:fsAttackReadFFState,offerNativeFF:fsAttackOfferNativeFF,verifyFFOwner:fsAttackVerifyFFOwner,verifyQueueViewer:fsAttackQueueViewer,queueCache:fsAttackQueueCache,readTrail:()=>JSON.parse(sessionStorage.getItem('fs-aa-trail-v1')),writeTrail:h=>sessionStorage.setItem('fs-aa-trail-v1',JSON.stringify(h)),offerOutsideRead:fsAttackOfferOutsideRead,prepareRanking:fsAttackPrepareRanking,readPersonalLog:fsAttackReadPersonalLog,offerOwnLocation:fsAttackOfferOwnLocation,useCoreOutside:true}});}return fsAttackRuntimeInstance;}catch{return null;}}
+function fsAttackRuntimeOwner(){try{const transport=fsAttackTransportOwner();if(transport?.approvedPlayer()==null)return null;if(!fsAttackRuntimeInstance){const manager={snapshot:()=>({revision:0,contexts:[],foreground:transport.guardedState().foreground===true}),subscribe:()=>()=>{}};fsAttackRuntimeInstance=fsCreateAttackRuntimeOwner({transport,factories:fsCreateAttackAssistantFactories(),manager,request:v3Request,readFaction:()=>faction,candidate:{document,readVerifiedPhase:fsAttackPhaseForScope,readInput:fsAttackReadNativeInput,readStatusHost:fsAttackReadStatusHost,isHostAvailable:s=>fsAttackReadStatusHost(s)!==null,helpers:{place:fsNativePlace,baseDecision:fsWarBaseDecision,personalQueue:(...args)=>fsPersonalQueue(...args)},warIO:{pendingResult:fsAttackPendingResult,vibrate:pattern=>{if(document.visibilityState==='visible'&&document.hasFocus()&&typeof navigator.vibrate==='function')navigator.vibrate(pattern);},nativeChain:now=>{const c=fsChainSnapshot(now);return c?.source==='native'?c:null;},read:(k,tab)=>JSON.parse((tab?sessionStorage:localStorage).getItem(k)),write:(k,v,tab)=>(tab?sessionStorage:localStorage).setItem(k,JSON.stringify(v)),ticket:()=>Array.from(window.crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join(''),prewar:now=>Array.from(fsPrewarRosterValue('roster',now,90000)?.keys()||[])},services:{readGeometry:fsAttackReadCommandGeometry,installStyles:fsAttackUseCommandStyles},nativeActions:{recheckPhase:s=>fsAttackRecheckPhase(s),openAttackPage:fsAttackOpenNativePage,openCombatSettings:fsAttackOpenCombatSettings,readEnergy:()=>fsReadNativeEnergy(document),confirmNavigation:target=>window.confirm('Combat status is unknown here. Open the attack page for #'+target+'? You still start the fight manually.')},nativeCombatPage:{href:()=>location.href,readStyle:n=>getComputedStyle(n)},readFFState:fsAttackReadFFState,offerNativeFF:fsAttackOfferNativeFF,verifyFFOwner:fsAttackVerifyFFOwner,verifyQueueViewer:fsAttackQueueViewer,queueCache:fsAttackQueueCache,readTrail:()=>JSON.parse(sessionStorage.getItem('fs-aa-trail-v1')),writeTrail:h=>sessionStorage.setItem('fs-aa-trail-v1',JSON.stringify(h)),offerOutsideRead:fsAttackOfferOutsideRead,prepareRanking:fsAttackPrepareRanking,readPersonalLog:fsAttackReadPersonalLog,offerOwnLocation:fsAttackOfferOwnLocation,useCoreOutside:true}});}return fsAttackRuntimeInstance;}catch{return null;}}
 function fsAttackDropWarPolicySettings(){try{fsAttackRuntimeInstance?.dropWarPolicySettings();}catch{}}
 function fsAttackRefreshWarPolicySettings(host,readVisible){try{return fsAttackRuntimeOwner()?.refreshWarPolicySettings({document,host,readVisible})===true;}catch{return false;}}
 function fsAttackAcceptRuntimePreference(record,at,scope){try{const a=fsAttackAdmittedSettings();if(!a||scope?.actorId!==a.actorId||scope.auth!==a.auth||scope.epoch!==JSON.stringify([a.connectionEpoch,a.consentEpoch,a.admissionEpoch]))return false;return fsAttackRuntimeOwner()?.acceptPreferences(record,at)===true;}catch{return false;}}
@@ -243,9 +243,9 @@ function fsAttackPrepareRanking(actor){
  fsFFDeviceLoad();
  return fsAttackReadFFState()?.rows instanceof Map;
 }
-// Read private history only after an explicit ranking or results request. No raw
+// Read private history after explicit requests or a confirmed fight finish. No raw
 // logs, amounts or personal FF estimates are sent to CoreStaxx.
-async function fsAttackReadPersonalLog(kind,actor,live){
+async function fsAttackReadPersonalLog(kind,actor,live,automatic=false){
  const key=PDA_KEY,proof=identityKeyProof,epoch=connectionEpoch,auth=session?.token;
  const guard=()=>live()===true&&!document.hidden&&!!proof&&identityKeyProof===proof&&key===PDA_KEY&&
   connectionEpoch===epoch&&identity?.id===actor&&verified?.id===actor&&session?.token===auth&&fsAttackTransportOwner()?.approvedPlayer()===actor;
@@ -253,9 +253,39 @@ async function fsAttackReadPersonalLog(kind,actor,live){
  if(!path||!guard())return null;
  try{
   let at=null;
-  const body=await fsReadTornUrl('https://api.torn.com/v2/user/'+path,key,true,v=>{at=v;},guard);
+  const body=await fsReadTornUrl('https://api.torn.com/v2/user/'+path,key,true,v=>{at=v;},guard,automatic?'outside-preview':'');
   if(!guard()||!Number.isSafeInteger(at)||at<=0||body?.error)return null;
   return {actorId:actor,at,records:kind==='attacks'?body?.attacks:body?.log};
+ }catch(e){
+  if(automatic&&e?.dispatched===false&&e.cooldownActive===false&&Number.isFinite(e.retryDelayMs)&&e.retryDelayMs>0&&e.retryDelayMs<=60000)
+   return {retryDelayMs:Math.ceil(e.retryDelayMs)};
+  return null;
+ }
+}
+// A fast manual navigation may interrupt a completed fight's history read.
+// Resume the pending check once in this same verified tab. This flag never
+// authorises access, supplies a result or contains the session credential.
+async function fsAttackPendingResult(action,s,item){
+ try{
+  const slot='fs-aa-finish-v1',actor=s.actorId,key=PDA_KEY,auth=s.auth;
+  const live=()=>!!key&&!!auth&&key===PDA_KEY&&identity?.id===actor&&verified?.id===actor&&session?.token===auth;
+  const tag=v=>fsAttackTabTag(key,[slot,faction,actor,auth,s.warId,v.at,v.target]);
+  if(!live())return null;
+  if(action==='save'){
+   const v={at:item.at,target:item.target};
+   const proof=await tag(v);
+   if(live())sessionStorage.setItem(slot,JSON.stringify({...v,proof}));
+   return null;
+  }
+  const raw=sessionStorage.getItem(slot);
+  if(!raw||raw.length>512)return null;
+  const v=JSON.parse(raw);
+  if(action==='clear'&&(v.at!==item.at||v.target!==item.target))return null;
+  if(action==='clear'){sessionStorage.removeItem(slot);return null;}
+  if(!Number.isSafeInteger(v.at)||v.at>s.now||s.now-v.at>=75000||!Number.isSafeInteger(v.target)||v.target<=0||v.target===actor||
+     v.proof!==await tag(v)||!live()||sessionStorage.getItem(slot)!==raw)return null;
+  sessionStorage.removeItem(slot);
+  return {target:v.target,at:v.at};
  }catch{return null;}
 }
 async function fsAttackTabTag(key,data){

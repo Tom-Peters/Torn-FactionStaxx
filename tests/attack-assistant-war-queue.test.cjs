@@ -202,3 +202,21 @@ test('no hospital vibration on lost focus or storage failure',async()=>{
   await q.tick();assert.equal(pulses,0);
  }
 });
+
+test('Only a crowded, filtered offline slot moves the online reserve ahead of a shared first choice',async()=>{
+ const {q,rows,read,s}=fixture();
+ const [primary,spare,online]=rows;
+ primary.hits=0;primary.firstChoice=true;
+ online.reserveChoice=true;online.firstChoice=false;s.maxFF=2.5;s.preferences.modes.war.allowHard=true;
+ spare.firstChoice=spare.overflow=true;
+ await q.tick();
+ const skips=[{actorId:1,mode:'war',targetId:3,until:s.now+10000}];
+ assert.equal(read().target.id,3);
+ const pick=()=>q.view(1,skips).target.id;
+ assert.equal(pick(),4);
+ assert.equal(primary.firstChoice,true);
+ primary.assigned=true;assert.equal(pick(),2);primary.assigned=false;
+ primary.hits=2;assert.equal(pick(),2);primary.hits=0;
+ spare.overflow=false;assert.equal(pick(),2);spare.overflow=true;
+ q.update('overflow');assert.equal(pick(),2);
+});

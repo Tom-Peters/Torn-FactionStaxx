@@ -437,3 +437,13 @@ Mug cooldown defaults to 24 hours after a confirmed Mugged result. Options are o
 Only the member's tab holds the ten displayed summaries. Device storage holds per-member options and up to 100 recent opponent IDs with loss or mug timestamps, ignored after the relevant window. No raw logs, credentials, payouts or personal FF are added to these records. No new background history request or server change. Without fresh history, recent outcomes may be missing.
 
 Verify with the generated installer, simulated PDA War and outside flows, and the FF boundary and time-window tests. Release after 0.8.79. Roll back to 105fff8426e55401689c921e61c5816049d221c3. Physical PDA acceptance remains open.
+
+## 0.8.81 · War backups and personal queue refresh
+
+War keeps Balanced, Online first and Auto fallback. A member whose overflow opponent is filtered tries their online reserve first, then the member-specific distribution. Assignments, allocations, repeat threats, skips and personal eligibility still apply. No extra reservation or pre-navigation request. Warnings and switching stay manual. In a synthetic run of twelve simultaneous rounds with 100 members, first-pick conflicts fell from 431 to 422. Accepted picks including one manual switch rose from 958 to 965. No duplicate leases were created. Contention remains possible.
+
+A verified active fight followed by a confirmed native result for the same opponent schedules a personal history check on the focused shell pulse. A terminal page by itself does not trigger it. One pending check may resume on the next page in the same verified tab for up to 75 seconds. Results come only from the existing personal data sources. A local budget refusal before dispatch may defer the read once. No repeated polling for results. Use Last 10 fights if the result is late or unavailable. The saved Mug list shows time remaining rounded up to a minute and updates in place.
+
+Chain and Mug automatic ranking checks up to two additional 25-player pages when a narrowed range has no known fit, or every current FF is confirmed outside the range. One personal FF offer covers at most 100 distinct players across the combined list. The selected queue length and the FFScouter cooldown stay unchanged. Reuse the first viable cached batch without requesting more pages. Stop on permission changes, invalid pages, errors or expiry. Normal renewal advances past the pages already checked.
+
+Client only. Roll back to v0.8.80 at 99b9e569fbc576f01b24fa7f6e340ca60557ad41. Browser and War traffic checks are isolated simulations. Physical PDA acceptance remains open.

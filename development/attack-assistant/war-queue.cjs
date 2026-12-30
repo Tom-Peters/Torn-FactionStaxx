@@ -29,14 +29,23 @@ function rankWar(rows,ff,s,config,blocked){
  }
  // Prefer the assigned starting point and its local backup in a busy pool.
  // A blocked or unsuitable first choice falls back to personal scores.
- const preferred=t=>config.strategy==='Balanced'&&config.activity!=='Any activity'&&
-  typeof t.firstChoice==='boolean'?(t.firstChoice?2:t.reserveChoice===true?1:0):Number(!!t.preferred);
+ let useReserve=false;
+ function preferred(t){
+  // When the shared online slot is likely contested, fall back to the
+  // member-specific distribution if the reserve is also unavailable.
+  if(useReserve&&t.online&&!t.until)return t.reserveChoice===true?2:Number(!!t.preferred);
+  return config.strategy==='Balanced'&&config.activity!=='Any activity'&&typeof t.firstChoice==='boolean'?
+   (t.firstChoice?2:t.reserveChoice===true?1:0):Number(!!t.preferred);
+ }
  // Auto moves one eligible, uncontested offline opponent up only under
  // estimated pressure. Keep explicit orders, allocations and repeat threats.
  if(config.overflow==='Auto'&&config.activity==='Online first'&&config.strategy==='Balanced'&&
     ready.some(t=>t.online)&&!ready.some(t=>t.assigned||t.allocated||t.online&&t.hits>=2)){
   const spare=ready.find(t=>!t.online&&t.firstChoice===true&&t.overflow===true);
   if(spare){spare.preference=2;spare.fallback=true;}
+  // An overflow member shares their first online slot with a teammate.
+  // If the offline pick was filtered, try the existing online reserve.
+  else useReserve=rows.some(t=>!t.online&&t.firstChoice===true&&t.overflow===true);
  }
  const compare=(a,b)=>Number(b.assigned)-Number(a.assigned)||Number(a.recentLoss)-Number(b.recentLoss)||b.preference-a.preference||
   Number(b.hits>=2)-Number(a.hits>=2)||(b.hits>=2&&a.hits>=2?b.hits-a.hits:0)||

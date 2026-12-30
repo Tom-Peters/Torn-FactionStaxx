@@ -80,7 +80,7 @@ function observeCombatPage({document,href,readStyle,actorId}={}){
  }catch{return blank('native-state-unconfirmed');}
 }
 const same=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','warId'].every(k=>a[k]===b[k])&&b.foreground===true;
-function createCombatPageSampler({current,capture,record,readPage}={}){
+function createCombatPageSampler({current,capture,record,readPage,onFinished}={}){
  if([current,capture,record,readPage].some(f=>typeof f!=='function'))throw TypeError('Combat observation dependencies required');
  let last=null,closed=false;
  function sample(){
@@ -96,8 +96,10 @@ function createCombatPageSampler({current,capture,record,readPage}={}){
    const followsFight=result?.state!=='finished'||last&&same(last.scope,after)&&last.targetId===result.targetId&&after.now>=last.scope.now&&after.now-last.scope.now<=5000&&last.terminalPresent!==true&&['active','finished'].includes(last.state);
    const state=recognized&&marker&&followsFight?result.state:'unknown';
    const input={actorId:s.actorId,pageToken:s.pageToken,at:after.now,source:'explicit-native-combat-state',state,...(state==='idle'?{marker:result.marker}:['active','finished'].includes(state)?{marker:result.marker,targetId:result.targetId}:{})};
-   record('combat',ticket,input); // Unknown explicitly withdraws previous evidence.
+   const accepted=record('combat',ticket,input); // Unknown withdraws previous evidence.
+   const justFinished=accepted===true&&state==='finished'&&last?.state==='active';
    last={scope:{...after},state,terminalPresent:result?.terminalPresent===true,targetId:state==='active'||state==='finished'?result.targetId:null,reason:recognized&&followsFight?result.reason:'native-state-unconfirmed',ordinary:state==='unknown'&&result.reason==='outside-attack-page'&&result.ordinary===true};
+   if(justFinished)try{onFinished?.(after,result.targetId);}catch{}
    return last.reason;
   }catch{last=null;return null;}
  }

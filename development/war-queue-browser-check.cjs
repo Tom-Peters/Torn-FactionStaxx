@@ -14,6 +14,8 @@ async function setup(high=false){
  war:{phase:'war',mode:'war',warId:42,opponentId:987,startAt:now-120000,observed:now},attackAssistantPilot:grant};
  const res=data=>({status:200,responseText:JSON.stringify(data)});
  function torn(u){
+  if(u.pathname.endsWith('/attacksfull'))calls.push('history-read');
+  if(!high&&u.pathname.endsWith('/attacksfull'))return {attacks:[{id:95,attacker:{id},defender:{id:457},result:'Attacked',ended:Math.floor(Date.now()/1000)-1}]};
   if(high&&u.pathname.endsWith('/attacksfull'))return {attacks:[{id:79,attacker:{id},defender:{id:456},result:'Mugged',ended:Math.floor(Date.now()/1000)-25}]};
   if(u.pathname.endsWith('/basic'))return {profile:{id,name:'Fixture',status:{state:'Okay',until:null}}};
   if(u.pathname.endsWith('/faction'))return {faction:{id:57819,position:'Member'}};
@@ -35,6 +37,12 @@ async function setup(high=false){
   if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',summary:{wins:2,losses:1,attempts:3,measured:3,earned:6,retals:1,retalMeasured:2},
    claimed:sessionStorage.getItem('collision')?[{id:456,until:at+28000},{id:999,until:at+12000}]:[],
    rows:[456,457,458,459,460].filter(n=>n!==456||!sessionStorage.getItem('collision')).map((n,i)=>({id:n,name:'Member '+n,online:n===457,until:n===458?at+9000:0,wins:0,losses:0,hits:1,retaliationUntil:n===456?at+120000:0}))});
+  if(high&&req.action==='list'){
+   const page=req.page??0;calls.push(req.mode+'-'+page);
+   const candidates=Array.from({length:page===2?1:25},(_,i)=>({id:page===2?456:600+page*25+i,level:20,
+    observedAt:at-1000,lastActionAt:at-(req.mode==='chain'?25:1)*86400000}));
+   return res({actorId:id,mode:req.mode,at,candidates,pool:{page,total:51,recent:51,oldest:at-1000,latest:at-1000}});
+  }
   if(req.action==='list')return res({actorId:id,mode:req.mode,at,candidates:[{id:456,observedAt:at-1000,level:20,lastActionAt:at-(req.mode==='chain'?25:1)*86400000}],pool:{page:0,total:1,recent:1,oldest:at-1000,latest:at-1000}});
   if(req.action==='war-pick'){sessionStorage.setItem('fixture-lease',String(req.target));return new Promise(()=>{});}
   return res({});
@@ -121,10 +129,13 @@ async function setup(high=false){
   await next.filter({hasText:'Next #456'}).waitFor();
   assert.equal(await page.evaluate(()=>calls.includes('war-pick')),false);
   assert.match(await bar.locator('.fs-aa-war-detail').innerText(),/Hospitalise/);
-  await page.evaluate(()=>{document.querySelector('#attack-root').innerHTML='<div>The fight is over. <a href="/loader.php?sid=attackLog&ID=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">View Log</a></div>';});
+  await page.evaluate(()=>{localStorage.removeItem('staxx-torn-api-budget-v1');document.querySelector('#attack-root').innerHTML='<div>The fight is over. <a href="/loader.php?sid=attackLog&ID=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">View Log</a></div>';});
   await next.filter({hasText:'Offline'}).waitFor();
   await page.waitForFunction(()=>calls.includes('war-finish'));
   assert(await next.isEnabled());
+  await page.waitForFunction(()=>JSON.parse(sessionStorage.getItem('fs-aa-results-v1-123'))?.rows[0]?.target===457);
+  assert.equal(await page.evaluate(()=>calls.filter(x=>x==='history-read').length),1);
+  console.log('PASS automatic personal results after a confirmed finish');
   await retal.tap();
   await page.waitForURL('**/loader.php?sid=attack&user2ID=456',{timeout:1500});
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('fixture-lease')),'456');
@@ -164,7 +175,11 @@ async function setup(high=false){
    await bar.locator('.fs-aa-lineup-row:visible .fs-aa-estimate').first().filter({hasText:'FF 2.25'}).waitFor();
    console.log('PASS',mode,'FF 2.25',await next.innerText());
   }
-  assert.equal(await page.evaluate(()=>calls.filter(x=>x==='attacksfull').length),0);
+  assert.equal(await page.evaluate(()=>calls.filter(x=>x==='history-read').length),0);
+  for(const mode of ['chain','mug']){
+   assert.deepEqual(await page.evaluate(m=>calls.filter(x=>x?.startsWith(m+'-')),mode),[mode+'-0',mode+'-1',mode+'-2']);
+  }
+  console.log('PASS later batches found a personal match on page three');
   await bar.locator('.fs-aa-results').tap();
   await bar.locator('.fs-aa-result').filter({hasText:'Mugged'}).waitFor();
   await bar.locator('.fs-aa-queue-overview').filter({hasText:'1 on cooldown'}).waitFor();
