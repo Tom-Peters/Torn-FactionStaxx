@@ -62,6 +62,14 @@ function createAttackController(d){
      state:ready?'ready':fight?.state==='active'?'fighting':'checking',reason:'Torn checks availability'});
    }
   }
+  if(commandStrip&&trustedActions&&savedOpponents?.results&&['war','chain','mug'].includes(view.mode)){
+   const {hours,days,cooling,previous}=savedOpponents.results.policy(s.actor.id,s.now);
+   view.resultOptions={hours,days};
+   if(!view.queued&&view.mode!=='war'&&id(view.targetId)&&((view.mode==='mug'&&cooling(view.targetId))||
+      (previous(view.targetId)&&!s.preferences?.modes?.[view.mode]?.allowRecentLoss))){
+    Object.assign(view,{targetId:null,count:0,canOpen:false,canSkip:false,state:'empty',preview:null});
+   }
+  }
   const canSelectSaved=!pending&&!committed&&['chain','mug'].includes(view.mode)&&
    (canFindOutside(view.mode)===true||!!hint&&hint.mode===view.mode&&savedOpponents?.canPrepare?.(s.actor.id,view.mode)===true);
   const findNext=canSelectSaved&&!view.targetId;

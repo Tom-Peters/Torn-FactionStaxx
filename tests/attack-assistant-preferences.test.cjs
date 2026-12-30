@@ -40,6 +40,16 @@ function fixtures(policyFactory,mount,check){
  check('explicit edit sends only changed field',()=>{inputs[0].checked=true;submit();return sent.length===1&&sent[0].edits.enabled===true&&Object.keys(sent[0].edits).length===1});
  check('busy blocks submission',()=>{ui.render({permitted:true,actorId:1,record:base,busy:true});submit();return sent.length===1&&inputs[0].disabled});
  check('account switch resets draft',()=>{ui.render({permitted:true,actorId:2,record:{...base,actorId:2}});return inputs[0].checked===false});
+ check('high minimum enables hard matches without overwriting the switch or default maximum',()=>{
+  const field=k=>inputs[p.fields().findIndex(f=>f.key==='modes.war.'+k)];
+  const low=field('minFF'),high=field('maxFF'),hard=field('allowHard');
+  if(high.value!=='2')return false;
+  low.value='2';low.events.input();submit();
+  if(!hard.checked||!hard.disabled||high.value!=='3'||Object.keys(sent.at(-1).edits).join()!=='modes.war.minFF')return false;
+  high.value='2';high.events.input();submit();
+  if(sent.at(-1).edits['modes.war.maxFF']!==2)return false;
+  low.value='1';low.events.input();return !hard.checked&&!hard.disabled&&high.value==='2';
+ });
  check('mismatched record hides',()=>{ui.render({permitted:true,actorId:2,record:base});return ui.root.hidden});
  check('destroy removes form and listener',()=>{ui.destroy();return host.children.length===0&&!form.events.submit});
 }

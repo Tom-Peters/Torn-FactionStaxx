@@ -53,7 +53,7 @@ function fsAttackPrepareRanking(actor){
  fsFFDeviceLoad();
  return fsAttackReadFFState()?.rows instanceof Map;
 }
-// Read private history only after an explicit ranking request. No raw
+// Read private history only after an explicit ranking or results request. No raw
 // logs, amounts or personal FF estimates are sent to CoreStaxx.
 async function fsAttackReadPersonalLog(kind,actor,live){
  const key=PDA_KEY,proof=identityKeyProof,epoch=connectionEpoch,auth=session?.token;

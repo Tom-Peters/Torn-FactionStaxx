@@ -7,15 +7,16 @@ const choices={strategy:['Balanced','Easy','Respect'],activity:['Online first','
 const modes=['war','chain','mug'];
 function rankWar(rows,ff,s,config,blocked){
  const p=s.preferences.modes.war,ready=[],soon=[];
- const low=p.minFF,high=s.maxFF??Math.max(low,2);
+ const low=p.minFF,high=s.maxFF??(low>=2?p.maxFF:2);
  const excluded=new Set(String(s.preferences.outsideTargets?.blacklist||'').split(',').map(Number));
  for(const t of rows){
   if(!id(t.id)||t.id===s.actorId||blocked.has(t.id)||excluded.has(t.id))continue;
   const f=ff.get(t.id);
   if(!Number.isFinite(f?.ff)||!fresh(f.at,s.now,86400000)||!fresh(f.updatedAt,s.now,2419200000)||f.updatedAt>f.at)continue;
   const proven=t.wins>0||t.priorWin===true;
-  if(f.ff<low||f.ff>3||f.ff>high&&!(s.maxFF==null&&proven)||f.ff>2&&!proven&&!p.allowHard)continue;
-  if((t.losses>0||t.previousLoss)&&!p.allowRecentLoss)continue;
+  if(f.ff<low||f.ff>3||f.ff>high&&!(low<2&&s.maxFF==null&&proven)||f.ff>2&&!proven&&!p.allowHard)continue;
+  const recentLoss=s.tips?.lost(t.id)===true;
+  if((s.tips?.previous(t.id)||t.losses>0||t.previousLoss)&&!p.allowRecentLoss)continue;
   if(t.until&&(!Number.isSafeInteger(t.until)||t.until<=s.now))continue;
   const preference=config.activity==='Any activity'?0:Number((config.activity==='Online first')===t.online);
   const reliability=(t.wins+1)/(t.wins+t.losses+2);
@@ -24,7 +25,7 @@ function rankWar(rows,ff,s,config,blocked){
    2*reliability+Number(proven)*0.4+yieldValue*0.35-Math.max(0,f.ff-1.6)*0.8+Math.min(t.hits,3)*0.1;
   const finish=t.hits>=2||t.online&&t.hits>0||s.order==='suppression'?'Hospitalise':
    !t.online&&!t.hits&&config.strategy!=='Respect'&&!['push','chain'].includes(s.order)?'Mug':'Leave';
-  (t.until?soon:ready).push({...t,ff:f.ff,preference,score,finish});
+  (t.until?soon:ready).push({...t,recentLoss,ff:f.ff,preference,score,finish});
  }
  // Prefer the assigned starting point and its local backup in a busy pool.
  // A blocked or unsuitable first choice falls back to personal scores.
@@ -37,13 +38,13 @@ function rankWar(rows,ff,s,config,blocked){
   const spare=ready.find(t=>!t.online&&t.firstChoice===true&&t.overflow===true);
   if(spare){spare.preference=2;spare.fallback=true;}
  }
- const compare=(a,b)=>Number(b.assigned)-Number(a.assigned)||b.preference-a.preference||
+ const compare=(a,b)=>Number(b.assigned)-Number(a.assigned)||Number(a.recentLoss)-Number(b.recentLoss)||b.preference-a.preference||
   Number(b.hits>=2)-Number(a.hits>=2)||(b.hits>=2&&a.hits>=2?b.hits-a.hits:0)||
   Number(b.allocated)-Number(a.allocated)||Number(preferred(b))-Number(preferred(a))||b.score-a.score||a.id-b.id;
  ready.sort(compare);soon.sort((a,b)=>a.until-b.until||compare(a,b));
  return {ready,soon};
 }
-function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage,page,refresh,readSkips=()=>[]}){
+function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,openPage,page,refresh,readSkips=()=>[]}){
  let lastChecked=null,hospitalWatch=null;
  let muted=new Set(),owner=null,board=null,nextRead=0,op=null,config={},mode,trail=[],proof=null,ffDue=0,error='',lastOpen=0;
  const get=(key,tab=false)=>{try{return io.read(key,tab);}catch{return null;}};
@@ -213,16 +214,20 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   const f=readFF();
   if(!proof||!f?.enabled||!f.consent||proof.scope!==f.cacheScope||!fresh(proof.at,s.now,300000)||!(f.rows instanceof Map))
    return {...base,reason:error||(!board.rows.length?'No opponents':'Checking FF')};
+  const range=s.preferences.modes.war;
+  const ceiling=s.maxFF??(range.minFF>=2?range.maxFF:2);
+  base.ffRange=range.minFF===ceiling?'FF '+ceiling.toFixed(2)+' only':'FF '+range.minFF.toFixed(2)+'–'+ceiling.toFixed(2);
   const blocked=new Set([info.target,...muted]);
   for(const r of trail)if(fresh(r?.at,s.now,60000))blocked.add(r.id);
   for(const r of skips)if(r.actorId===actor&&r.mode==='war'&&r.until>s.now)blocked.add(r.targetId);
-  const {ready,soon}=rankWar(board.rows,f.rows,{...s,order:warning},config,blocked);
+  const tips=results?.policy(actor,s.now);
+  const {ready,soon}=rankWar(board.rows,f.rows,{...s,tips,order:warning},config,blocked);
   // Retal is a separate, expiring manual option. Never switch the main button.
   const rp=s.preferences.modes.retaliation;
   const retal=rp&&safe&&fresh(board.observed,s.now,120000)?ready.filter(t=>
    Number.isSafeInteger(t.retaliationUntil)&&s.now<t.retaliationUntil&&t.retaliationUntil<=board.at+300000&&
    t.ff>=rp.minFF&&t.ff<=rp.maxFF&&(t.ff<=2||rp.allowHard)&&
-   (!(t.losses||t.previousLoss)||rp.allowRecentLoss)&&
+   (!(tips?.previous(t.id)||t.losses||t.previousLoss)||rp.allowRecentLoss)&&
    !skips.some(r=>r.actorId===actor&&r.mode==='retaliation'&&r.targetId===t.id&&r.until>s.now)
   ).sort((a,b)=>a.retaliationUntil-b.retaliationUntil||a.ff-b.ff)[0]:null;
   const seconds=soon.length?Math.ceil((soon[0].until-s.now)/1000):0;
@@ -231,7 +236,7 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   // Keep a ready replacement visible during combat, even after a stalled
   // reservation. No early link, lease, navigation or hidden page load here.
   const prepared=active&&ready.length?ready[0]:null;
-  return {...base,prepared,ready,soon,seconds,early,releases,retal:retal?{...retal,remaining:Math.ceil((retal.retaliationUntil-s.now)/1000)}:null,target:ready[0]||(claim?null:early),reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
+  return {...base,prepared,ready,soon,seconds,early,releases,retal:retal?{...retal,remaining:Math.ceil((retal.retaliationUntil-s.now)/1000)}:null,target:ready[0]||(claim?null:early),reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':range.minFF===ceiling?base.ffRange:'No FF match')};
  }
  function open(actor,target,skips,war,early=false,retaliation=false){
   const v=view(actor,skips),s=sync(),pick=retaliation?v?.retal:early?v?.early:v?.target;
