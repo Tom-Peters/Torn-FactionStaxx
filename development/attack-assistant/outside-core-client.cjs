@@ -155,11 +155,11 @@ function createCoreOutsideOpenBoundary({client,readContext,verifyOpen,navigate,r
 }
 // Advisory ranking only. No shared record may assert personal victories,
 // proceeds or FF. Private results never become claim or eligibility proof.
-function rankSavedOpponents(rows,s,ff,attacks,mugs){
+function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
  const actor=s.actorId,now=s.now,mode=s.mode,p=s.preferences?.modes?.[mode];
  if(!id(actor)||!p||!modeList.includes(mode)||!Number.isFinite(p.minFF)||!Number.isFinite(p.maxFF)||
     ff?.actorId!==actor||ff.keyOwnerId!==actor||ff.epoch!==s.epoch||ff.verified!==true||ff.ownerVerified!==true||
-    !ff.ownerGeneration||ff.ownerGeneration!==ff.cacheGeneration||!(ff.rows instanceof Map)||!fresh(ff.at,now,60000))return null;
+    !ff.ownerGeneration||ff.ownerGeneration!==ff.cacheGeneration||!(ff.rows instanceof Map)||!fresh(ff.at,now,ownerAge))return null;
  const read=v=>v?.actorId===actor&&fresh(v.at,now,60000)&&Array.isArray(v.records)&&v.records.length<=100?v.records:null;
  const fights=read(attacks),logs=mode==='mug'?read(mugs):null;
  const outcomes=new Map(),samples=new Map(),fightIds=new Set(),income=new Map(),seen=new Set();
@@ -202,14 +202,17 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs){
   const payout=repeat?typical:Math.min(average??0,typical??0);
   const score=(history?(win?2:0)+(chance===null?0:(chance-50)/25):0)-
    (value??0)+(mode==='mug'?1/(1+days)+(repeat?2:0)+Math.min(4,Math.log10(1+(payout+Math.min(average??0,500000)*0.5)/1000)):0);
-  return {id:target,level,days,minutes,value,win,average,outside,tier,score,chance,fightsSeen,wins,mugCount,paid,typical,repeat};
+  return {id:target,level,days,minutes,value,win,average,outside,tier,score,chance,fightsSeen,wins,mugCount,paid,typical,repeat,
+   ...(value!==null?{ffUntil:Math.min(f.at+86400000,f.updatedAt+2419200000)}:{}),
+   ...(outcomes.get(target)?.win===false?{loss:true}:{})};
  });
  ranked.sort((a,b)=>a.tier-b.tier||b.score-a.score);
  return {rows:ranked,history:!!fights,proceeds:!!logs};
 }
-function createSavedOpponents({readContext,request,rankPersonal}){
- // Hints never enter the evidence cache. Only a scoped lookup can resolve an
- // opaque selected ID through the normal Core and private Fair Fight checks.
+function createSavedOpponents({readContext,request,rankPersonal,queueCache,readTrail,writeTrail,currentTarget,openPage}){
+ // Saved hints are manual page links only. They never enter the live
+ // evidence, reservation or game action paths.
+ let trail=null,lastTap=0,seen=new Map(),batch=0;
  let headerRead=null,headerDue=0,awaitingView=false;
  let owner=null,rows=null,pool=null,page=0,expires=0,due=0,pending=null,lastOffer=0,ranking=null,active=null,cooldown=0;
  function clearRanking(){ranking=null;active=null;}
@@ -218,7 +221,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   try{s=readContext();}catch{}
   if(!s?.enabled||s.foreground!==true||!modeList.includes(s.mode)||!fresh(s.authorizationAt,s.now,60000))s=null;
   if(!same(s,owner)||s.phase!==owner.phase||s.schedule!==owner.schedule){
-   owner=s;awaitingView=false;headerRead=null;headerDue=0;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
+   owner=s;trail=null;seen.clear();awaitingView=false;headerRead=null;headerDue=0;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
   }
   return s;
  }
@@ -266,9 +269,11 @@ function createSavedOpponents({readContext,request,rankPersonal}){
    // while the list stays visible. Core applies the shared lease and budget.
    const action=maintenance&&(!lastOffer||s.now-lastOffer>=60000)?'recheck':'list';
    if(action==='recheck')lastOffer=s.now;
-   const raw=await request(route,'POST',s.auth,{version:1,action,mode,...(page?{page}:{})},live);
+   const cached=manual&&!page&&!rows&&queueCache?await queueCache(s,live):null;
    if(!live())return;
-   if(raw?.actorId!==actor||raw.mode!==mode||!fresh(raw.at,context().now,15000)||!unique(raw.candidates,25)||
+   const raw=cached||await request(route,'POST',s.auth,{version:1,action,mode,...(page?{page}:{})},live);
+   if(!live())return;
+   if(raw?.actorId!==actor||raw.mode!==mode||!fresh(raw.at,context().now,cached?60000:15000)||!unique(raw.candidates,25)||
       raw.candidates.some(r=>r.id===actor||!Number.isSafeInteger(r.level)||r.level<1||r.level>100||!fresh(r.observedAt,raw.at,86400000)||!Number.isSafeInteger(r.lastActionAt)||r.lastActionAt<=0||r.lastActionAt>r.observedAt))throw Error('Invalid list');
    // Let a long-idle entry get its first maintenance slot in an ordinary
    // list visit. The first paint never waits on the provider.
@@ -282,10 +287,22 @@ function createSavedOpponents({readContext,request,rankPersonal}){
     pool={total:stats.total,recent:stats.recent,page,latest:stats.total?Math.floor((raw.at-stats.latest)/60000):null};
    }else{pool=null;page=0;}
    expires=Math.min(raw.at+60000,...raw.candidates.map(r=>r.observedAt+86400000));
+   if(pool&&raw.candidates.length&&expires>s.now){
+    batch++;
+    due=Math.min(due,expires);
+    headerDue=Math.min(headerDue,expires);
+    if(!page&&!cached&&queueCache){
+     const {total,recent,oldest,latest}=stats;
+     await queueCache(s,live,{actorId:actor,mode,at:raw.at,pool:{page:0,total,recent,oldest,latest},
+      candidates:raw.candidates.map(({id,level,observedAt,lastActionAt})=>({id,level,observedAt,lastActionAt}))});
+     if(!live())return;
+    }
+   }
    const old=!page&&action==='list'&&raw.candidates.length>0&&raw.at-raw.candidates[0].observedAt>900000;
    awaitingView=manual&&old;
    if(!manual&&old)due=Math.max(lastOffer+60000,s.now+5000);
    ranking=null;
+   seen=new Map(raw.candidates.map(r=>[r.id,r.lastActionAt]));
    rows=raw.candidates.map(r=>({id:r.id,level:r.level,days:Math.floor((raw.at-r.lastActionAt)/86400000),minutes:Math.floor((raw.at-r.observedAt)/60000)}));
   }catch{if(live()){rows=null;ranking=null;pool=null;}}
   finally{
@@ -302,13 +319,17 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   const upgrade=!quick&&ranking?.quick===true&&ranking.live();
   if(start.now<cooldown&&!upgrade){notify('Please wait '+Math.ceil((cooldown-start.now)/1000)+'s');return false;}
   if(upgrade)ranking={...ranking,quick:false};
-  cooldown=start.now+60000;active=op;
+  cooldown=quick&&pool?Math.min(expires,start.now+60000):start.now+60000;active=op;
   const live=()=>visible()&&available(actor,mode)&&owner===s&&active===op;
   try{
-   const result=await rankPersonal(rows,start,live,notify,quick);
+   const result=await rankPersonal(rows,start,live,(message,at)=>{
+    if(message==='API budget'&&live())cooldown=0;
+    notify(message,at);
+   },quick,!!pool);
    if(!live()||!result||!result.live())return false;
    const latest=context();
    if(!latest||latest.now>=expires||!live())return false;
+   if(!quick&&trail)trail.order=[];
    ranking={...result,quick};due=Math.min(expires,latest.now+60000);return true;
   }catch{return false;}
   finally{if(active===op)active=null;}
@@ -333,7 +354,50 @@ function createSavedOpponents({readContext,request,rankPersonal}){
    !skips.some(x=>x.actorId===actor&&x.mode===mode&&x.targetId===r.id&&x.until>s.now));
   return best&&contains(actor,mode,best.id)?best.id:0;
  }
- return Object.freeze({available,poll,contains,rank,best,total,warm});
+ // A tab remembers only order and recent opens. Stored IDs cannot
+ // introduce a target, extend list freshness or override personal filters.
+ function history(s){
+  if(!trail){
+   let raw;
+   try{raw=readTrail?.();}catch{}
+   const ok=raw?.actor===s.actorId&&raw.mode===s.mode&&raw.revision===s.revision;
+   trail={actor:s.actorId,mode:s.mode,revision:s.revision,
+    order:ok&&fresh(raw.at,s.now,300000)&&Array.isArray(raw.order)?raw.order.filter(id).slice(0,5):[],
+    recent:ok&&Array.isArray(raw.recent)?raw.recent.slice(-25):[]};
+  }
+  trail.recent=trail.recent.filter(r=>id(r?.id)&&fresh(r.at,s.now,300000));
+  return trail;
+ }
+ function queue(actor,mode,skips=[],exclude,prefer){
+  const s=context();
+  if(!s||s.actorId!==actor||s.mode!==mode||!pool?.total||s.now>=expires||!ranking?.live())return [];
+  const size=s.preferences.modes[mode].queueSize,p=s.preferences.outsideTargets??{};
+  if(!Number.isInteger(size)||size<1||size>5)return [];
+  const h=history(s),blocked=new Set([actor,exclude,currentTarget?.(),...h.recent.map(v=>v.id)]);
+  for(const v of skips??[])if(v?.actorId===actor&&v.mode===mode&&v.until>s.now)blocked.add(v.targetId);
+  for(const str of (p.blacklist??'').split(','))blocked.add(Number(str));
+  const eligible=ranking.rows.filter(r=>{
+   if(r.tier!==0||!Number.isFinite(r.value)||r.outside||s.now>r.ffUntil||
+      r.loss&&s.preferences.modes[mode].allowRecentLoss!==true||blocked.has(r.id)||!seen.has(r.id)||r.level<(p.minLevel??1))return false;
+   const age=s.now-seen.get(r.id);
+   return mode==='chain'?age>=(p.chainInactiveDays??21)*86400000:age<=(p.mugActiveDays??7)*86400000;
+  });
+  const priority=new Set([prefer,...h.order]);
+  const result=[...[...priority].map(n=>eligible.find(r=>r.id===n)).filter(Boolean),
+   ...eligible.filter(r=>!priority.has(r.id))].slice(0,size);
+  h.order=result.map(r=>r.id);
+  return result;
+ }
+ function openQueued(actor,mode,target,skips,exclude){
+  const list=queue(actor,mode,skips,exclude),s=context();
+  if(!s||!id(target)||list[0]?.id!==target||s.now-lastTap<1500||!openPage?.(target,actor))return false;
+  lastTap=s.now;
+  const h=history(s);
+  h.at=s.now;h.order.shift();h.recent.push({id:target,at:s.now});
+  try{writeTrail?.(h);}catch{}
+  return true;
+ }
+ return Object.freeze({available,poll,contains,rank,best,total,warm,queue,openQueued,batch:()=>batch,reading:()=>!!headerRead});
 }
 // A preview uses search or a saved ID. Only fresh evidence from
 // CoreStaxx may enter the personal Fair Fight and claim pipeline.

@@ -33,7 +33,7 @@ function fsAttackPhaseForScope(v){
  "const fsAttackNativeLimits=Object.freeze({authorizationMs:60000,energyMs:10000,locationMs:15000,chainMs:15000,ffMs:86400000,ffSourceMs:2419200000,fightMs:5000,historyMs:300000,orderMs:90000,scheduleMs:360000,statusMs:15000,relationshipMs:15000,reservationMs:60000,discoveryMs:90000,maxDemand:20,maxStatusDemand:3,upcomingMs:60000});\n"+
  "// Translate the verified non-war phase for Attack only. Preserve observation time and reject ambiguous schedules.\nfunction fsAttackVerifiedPhase(v){const w=v?.war;return w?.mode==='normal'&&['training','peace'].includes(w.phase)&&w.warId===null&&w.opponentId===null&&w.startAt==null&&w.stackAt==null?{...v,war:{...w,mode:'peace'}}:v;}\n"+
  "function fsAttackReadNativeInput(s){try{const t=fsAttackTransportOwner()?.guardedState();if(!s?.foreground||!t?.pilotEnabled||t.pilotPlayerId!==s.actorId||t.identity?.id!==s.actorId||t.session?.token!==s.auth||t.pageToken!==s.pageToken||t.authorizationAt!==s.authorizationAt||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||!Number.isSafeInteger(faction)||faction<=0)return null;return {now:s.now,actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,identity:t.identity,verified:fsAttackVerifiedPhase(fsAttackPhaseForScope(t.verified)),session:t.session,scope:{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,permitted:true,consent:true,at:s.authorizationAt},sourceScope:{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,factionId:faction},limits:fsAttackNativeLimits,adviceReference:typeof currentWarAdvice==='function'?currentWarAdvice(s.now):null,decisionReference:typeof fsLocalWarDecision==='object'?fsLocalWarDecision:null,sources:{},opponentEvidence:{},combatEvidence:{},skips:[]};}catch{return null;}}\n"+
- "// A passive host reader for the admitted generation; it does not grant activation.\nfunction fsAttackReadStatusHost(s){try{const input=fsAttackReadNativeInput(s);if(!input||barResuming||!statusBarAllowed()||!barEnabled()||barHost.hidden||!barHost.isConnected||identity?.id!==s.actorId||session?.token!==s.auth)return null;return {actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,verified:true,resuming:false,barHost,bar,barMain,commandStrip:true,commandHost:fsAttackCommandHost};}catch{return null;}}\nfunction fsAttackReadCommandGeometry(){return {readStyle:n=>getComputedStyle(n),viewportWidth:document.documentElement.clientWidth};}\n// The shared shell already owns the scoped command-strip stylesheet.\nfunction fsAttackUseCommandStyles(){if(!style?.isConnected)throw Error('Command styles unavailable');return ()=>{};}\nfunction fsAttackOpenNativePage(path){try{if(!/^\\/loader\\.php\\?sid=attack&user2ID=[1-9]\\d{0,9}$/.test(path)||!['https://www.torn.com','https://torn.com'].includes(location.origin))return false;location.assign(path);return true;}catch{return false;}}\nfunction fsAttackOpenCombatSettings(tab){try{if(document.hidden||barResuming||!statusBarAllowed()||!session?.token||!['personal','status_bar','war'].every(k=>verified?.permissions?.includes(k)))return false;const id=identity.id,auth=session.token;open(true);if(identity?.id!==id||session?.token!==auth||!fsUiAllowed('@settings'))return false;void fsUiGo({key:'@settings',tab:tab==='ffscouter'?'ffscouter':'attack'}).catch(()=>{});return true;}catch{return false;}}\nfunction fsAttackRuntimeOwner(){try{const transport=fsAttackTransportOwner();if(transport?.approvedPlayer()==null)return null;if(!fsAttackRuntimeInstance){const manager={snapshot:()=>({revision:0,contexts:[],foreground:transport.guardedState().foreground===true}),subscribe:()=>()=>{}};fsAttackRuntimeInstance=fsCreateAttackRuntimeOwner({transport,factories:fsCreateAttackAssistantFactories(),manager,request:v3Request,readFaction:()=>faction,candidate:{document,readInput:fsAttackReadNativeInput,readStatusHost:fsAttackReadStatusHost,isHostAvailable:s=>fsAttackReadStatusHost(s)!==null,helpers:{place:fsNativePlace,baseDecision:fsWarBaseDecision},services:{readGeometry:fsAttackReadCommandGeometry,installStyles:fsAttackUseCommandStyles},nativeActions:{recheckPhase:s=>fsAttackRecheckPhase(s),openAttackPage:fsAttackOpenNativePage,openCombatSettings:fsAttackOpenCombatSettings,readEnergy:()=>fsReadNativeEnergy(document),confirmNavigation:target=>window.confirm('Combat status is unknown here. Open the attack page for #'+target+'? You still start the fight manually.')},nativeCombatPage:{href:()=>location.href,readStyle:n=>getComputedStyle(n)},readFFState:fsAttackReadFFState,offerNativeFF:fsAttackOfferNativeFF,verifyFFOwner:fsAttackVerifyFFOwner,offerOutsideRead:fsAttackOfferOutsideRead,prepareRanking:fsAttackPrepareRanking,readPersonalLog:fsAttackReadPersonalLog,offerOwnLocation:fsAttackOfferOwnLocation,useCoreOutside:true}});}return fsAttackRuntimeInstance;}catch{return null;}}\n"+
+ "// A passive host reader for the admitted generation; it does not grant activation.\nfunction fsAttackReadStatusHost(s){try{const input=fsAttackReadNativeInput(s);if(!input||barResuming||!statusBarAllowed()||!barEnabled()||barHost.hidden||!barHost.isConnected||identity?.id!==s.actorId||session?.token!==s.auth)return null;return {actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,verified:true,resuming:false,barHost,bar,barMain,commandStrip:true,commandHost:fsAttackCommandHost};}catch{return null;}}\nfunction fsAttackReadCommandGeometry(){return {readStyle:n=>getComputedStyle(n),viewportWidth:document.documentElement.clientWidth};}\n// The shared shell already owns the scoped command-strip stylesheet.\nfunction fsAttackUseCommandStyles(){if(!style?.isConnected)throw Error('Command styles unavailable');return ()=>{};}\nfunction fsAttackOpenNativePage(path){try{if(!/^\\/loader\\.php\\?sid=attack&user2ID=[1-9]\\d{0,9}$/.test(path)||!['https://www.torn.com','https://torn.com'].includes(location.origin))return false;location.assign(path);return true;}catch{return false;}}\nfunction fsAttackOpenCombatSettings(tab){try{if(document.hidden||barResuming||!statusBarAllowed()||!session?.token||!['personal','status_bar','war'].every(k=>verified?.permissions?.includes(k)))return false;const id=identity.id,auth=session.token;open(true);if(identity?.id!==id||session?.token!==auth||!fsUiAllowed('@settings'))return false;void fsUiGo({key:'@settings',tab:tab==='ffscouter'?'ffscouter':'attack'}).catch(()=>{});return true;}catch{return false;}}\nfunction fsAttackRuntimeOwner(){try{const transport=fsAttackTransportOwner();if(transport?.approvedPlayer()==null)return null;if(!fsAttackRuntimeInstance){const manager={snapshot:()=>({revision:0,contexts:[],foreground:transport.guardedState().foreground===true}),subscribe:()=>()=>{}};fsAttackRuntimeInstance=fsCreateAttackRuntimeOwner({transport,factories:fsCreateAttackAssistantFactories(),manager,request:v3Request,readFaction:()=>faction,candidate:{document,readInput:fsAttackReadNativeInput,readStatusHost:fsAttackReadStatusHost,isHostAvailable:s=>fsAttackReadStatusHost(s)!==null,helpers:{place:fsNativePlace,baseDecision:fsWarBaseDecision},services:{readGeometry:fsAttackReadCommandGeometry,installStyles:fsAttackUseCommandStyles},nativeActions:{recheckPhase:s=>fsAttackRecheckPhase(s),openAttackPage:fsAttackOpenNativePage,openCombatSettings:fsAttackOpenCombatSettings,readEnergy:()=>fsReadNativeEnergy(document),confirmNavigation:target=>window.confirm('Combat status is unknown here. Open the attack page for #'+target+'? You still start the fight manually.')},nativeCombatPage:{href:()=>location.href,readStyle:n=>getComputedStyle(n)},readFFState:fsAttackReadFFState,offerNativeFF:fsAttackOfferNativeFF,verifyFFOwner:fsAttackVerifyFFOwner,verifyQueueViewer:fsAttackQueueViewer,queueCache:fsAttackQueueCache,readTrail:()=>JSON.parse(sessionStorage.getItem('fs-aa-trail-v1')),writeTrail:h=>sessionStorage.setItem('fs-aa-trail-v1',JSON.stringify(h)),offerOutsideRead:fsAttackOfferOutsideRead,prepareRanking:fsAttackPrepareRanking,readPersonalLog:fsAttackReadPersonalLog,offerOwnLocation:fsAttackOfferOwnLocation,useCoreOutside:true}});}return fsAttackRuntimeInstance;}catch{return null;}}\n"+
  "function fsAttackDropWarPolicySettings(){try{fsAttackRuntimeInstance?.dropWarPolicySettings();}catch{}}\n"+
  "function fsAttackRefreshWarPolicySettings(host,readVisible){try{return fsAttackRuntimeOwner()?.refreshWarPolicySettings({document,host,readVisible})===true;}catch{return false;}}\n"+
  "function fsAttackAcceptRuntimePreference(record,at,scope){try{const a=fsAttackAdmittedSettings();if(!a||scope?.actorId!==a.actorId||scope.auth!==a.auth||scope.epoch!==JSON.stringify([a.connectionEpoch,a.consentEpoch,a.admissionEpoch]))return false;return fsAttackRuntimeOwner()?.acceptPreferences(record,at)===true;}catch{return false;}}\n"+
@@ -68,6 +68,55 @@ async function fsAttackReadPersonalLog(kind,actor,live){
   return {actorId:actor,at,records:kind==='attacks'?body?.attacks:body?.log};
  }catch{return null;}
 }
+async function fsAttackTabTag(key,data){
+  const bytes=v=>new TextEncoder().encode(v);
+  const secret=await window.crypto.subtle.importKey('raw',bytes(key),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const message=bytes(JSON.stringify(data));
+  return Array.from(new Uint8Array(await window.crypto.subtle.sign('HMAC',secret,message)),v=>v.toString(16).padStart(2,'0')).join('');
+ }
+// The signed first page retains its original expiry across navigation.
+async function fsAttackQueueCache(s,live,value){
+ try{
+  const slot='fs-aa-pool-v1',key=fsAttackReadFFState()?.key;
+  const current=()=>!!key&&live()&&s.actorId===identity?.id&&s.auth===session?.token&&key===fsAttackReadFFState()?.key;
+  if(!current())return;
+  const tag=data=>fsAttackTabTag(key,[slot,faction,s.actorId,s.auth,s.mode,s.revision,s.phase,s.schedule,data]);
+  if(value){
+   const proof=await tag(value);
+   if(current())sessionStorage.setItem(slot,JSON.stringify({value,proof}));
+  }else{
+   const raw=sessionStorage.getItem(slot);
+   if(!raw||raw.length>8192)return;
+   const v=JSON.parse(raw);
+   if(v?.value?.at<=s.now&&s.now-v.value.at<60000&&v.proof===await tag(v.value)&&current())return v.value;
+   sessionStorage.removeItem(slot);
+  }
+ }catch{}
+}
+// Reuse the original owner check only for saved-list ranking in this
+// verified tab. Never restore a live evidence ticket, claim or permission.
+async function fsAttackQueueViewer(live,notice){
+ const actor=identity?.id,auth=session?.token,key=fsAttackReadFFState()?.key;
+ const current=()=>!!actor&&!!auth&&!!key&&live()&&identity?.id===actor&&verified?.id===actor&&
+  session?.token===auth&&fsAttackReadFFState()?.key===key;
+ if(!current())return false;
+ if(key===PDA_KEY&&identityKeyProof&&Number.isSafeInteger(identityCheckedAt)&&identityCheckedAt<=Date.now()&&Date.now()-identityCheckedAt<240000)return identityCheckedAt;
+ const slot='fs-aa-viewer-v1';
+ const tag=at=>fsAttackTabTag(key,[slot,faction,actor,auth,at]);
+ try{
+  const v=JSON.parse(sessionStorage.getItem(slot));
+  if(v?.actor===actor&&Number.isSafeInteger(v.at)&&v.at>0&&v.at<=Date.now()&&Date.now()-v.at<240000&&
+     v.tag===await tag(v.at)&&current())return v.at;
+  sessionStorage.removeItem(slot);
+ }catch{}
+ const at=await fsAttackVerifyFFOwner(current,notice,true);
+ if(!at||!current())return false;
+ try{
+  const proof={actor,at,tag:await tag(at)};
+  if(current())sessionStorage.setItem(slot,JSON.stringify(proof));
+ }catch{}
+ return current()?at:false;
+}
 // The selected FF key can differ from the PDA location key. Only an
 // original Torn basic read under that exact key may establish ownership.
 async function fsAttackVerifyFFOwner(live,notice,automatic=false){
@@ -86,7 +135,7 @@ async function fsAttackVerifyFFOwner(live,notice,automatic=false){
   const player=(body?.profile||body?.basic)?.id;
   if(!Number.isSafeInteger(at)||!Number.isSafeInteger(player)){notice('FFS unverified');return false;}
   if(player!==actor){notice('Wrong FFS key');return false;}
-  return true;
+  return at;
  }catch(e){
   if(guard()){
    const failure=fsAttackReadFailure(e);
