@@ -3346,7 +3346,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   targets.hidden=saved.hidden;
   targets.disabled=!!current?.savingMode;
   if(targets.hidden){count.textContent='';targets.title='';targets.setAttribute('aria-label','Targets');return;}
-  const live=()=>!destroyed&&!root.hidden&&!targets.hidden&&current?.actorId===actor&&current?.view?.mode===mode;
+  // Combat hides Targets. The visible disabled next button still owns the backup queue.
+  const live=()=>!destroyed&&!root.hidden&&(!targets.hidden||root.dataset.fighting==='true'&&!next.hidden)&&current?.actorId===actor&&current?.view?.mode===mode;
   showTotal(mode,savedOpponents.total(actor,mode));
   if(showing||targets.disabled)return;
   const task=savedOpponents.warm(actor,mode,live);

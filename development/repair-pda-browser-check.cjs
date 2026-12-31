@@ -493,14 +493,14 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
      if(chainClock){
       await bar.locator('.fs-aa-drop').tap();
       const threshold=bar.locator('.fs-aa-chain-threshold');
-      await threshold.tap();await next.filter({hasText:'Easy win'}).waitFor();
+      await threshold.tap();await next.filter({hasText:'Fastest'}).waitFor();
       await threshold.tap();await next.filter({hasText:/Chain target|Mug target/}).waitFor();
       await threshold.tap();await threshold.tap();
       const sort=bar.locator('.fs-aa-queue-sort');
       await sort.tap();await sort.tap();await sort.filter({hasText:'Higher FF'}).waitFor();
       await next.filter({hasText:'FF 1.50'}).waitFor();
       await page.evaluate(()=>document.getElementById('timer').textContent='00:59');
-      await next.filter({hasText:'Easy win'}).waitFor();
+      await next.filter({hasText:'Fastest'}).waitFor();
       assert.match(await next.innerText(),/FF 1.40/);
       await page.evaluate(()=>document.getElementById('timer').textContent='04:50');
       await next.filter({hasText:'FF 1.50'}).waitFor();
