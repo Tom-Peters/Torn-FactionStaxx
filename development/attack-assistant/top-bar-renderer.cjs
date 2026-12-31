@@ -20,6 +20,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const retaliation=commandStrip===true?button(group,'fs-aa-retal','Retaliation'):null;let retalLabel;if(retaliation){icon(retaliation,'hospital');retalLabel=node('span','fs-aa-retal-label',retaliation);retalLabel.textContent='Retal';retaliation.hidden=true;retaliation.disabled=true;}
  const drop=button(group,'fs-aa-drop','Attack modes and settings');icon(drop,'down');drop.setAttribute('aria-expanded','false');const dropMode=commandStrip===true?node('span','fs-aa-current-mode',drop):null;
  const warLine=node('div','fs-aa-war-line',root);warLine.hidden=true;
+ const usage=node('span','fs-aa-usage',warLine);
+ usage.hidden=true;
  const notice=node('span','fs-aa-war-warning',warLine);
  const detail=node('span','fs-aa-war-detail',warLine);
  const conflict=node('span','fs-aa-war-conflict',warLine);
@@ -120,6 +122,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const hide=button(warOptions,'fs-aa-menu-action fs-aa-war-hide','Hide for this war');
  const restore=button(warOptions,'fs-aa-menu-action fs-aa-war-restore','Restore hidden opponents');
  const warHelp=node('div','fs-aa-menu-note',warOptions);
+ const previous=node('div','fs-aa-menu-note fs-aa-previous',warOptions);previous.hidden=true;
  const preview=node('div','fs-aa-menu-heading fs-aa-preview',menu);preview.hidden=true;
  const menuNext=button(menu,'fs-aa-menu-action','Next opponent');menuNext.textContent='Next opponent';
  const menuSave=button(menu,'fs-aa-menu-action','Chain Save: outside ranked war hit');menuSave.textContent='Chain Save';
@@ -497,10 +500,10 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  root.addEventListener('keydown',key);document.addEventListener('pointerdown',outside,true);
  function render(model){
   if(destroyed)return;
-  const previous=current?.actorId;current=model||null;
+  const previousActor=current?.actorId;current=model||null;
   const {actorId,view,presentation:p,chainSave:cs,layout:l,retaliation:r,findNext,findSave}=current||{};
   root.hidden=!positive(actorId)||p?.visible!==true||l?.placement==='hidden';
-  if(root.hidden||previous!==actorId)close(false);
+  if(root.hidden||previousActor!==actorId)close(false);
   if(root.hidden)lineup.hidden=true;
   preview.hidden=true;preview.textContent='';
   if(root.hidden)return;
@@ -565,7 +568,13 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   sortOutside.textContent=view.queueSort?'Priority · '+view.queueSort:'';
   countdown(w);renderHolds(w);
   warOptions.hidden=!w||w.mode!=='war';
-  warLine.hidden=!w||!(w.warning||w.current||w.mode==='war'&&w.soon.length);
+  const budget=view.budget;
+  usage.hidden=!Number.isSafeInteger(budget?.used)||!Number.isSafeInteger(budget.limit);
+  usage.textContent=usage.hidden?'':'API '+budget.used+'/'+budget.limit;
+  usage.setAttribute('aria-label',usage.hidden?'':'Local Torn requests in the last 60 seconds, '+budget.used+' of '+budget.limit);
+  previous.hidden=!w?.previous;
+  previous.textContent=w?.previous?'Last verified '+w.age+'s ago · Viewing only · '+w.previous.map(t=>t.name+' (FF '+t.ff.toFixed(2)+')').join(' · '):'';
+  warLine.hidden=usage.hidden&&(!w||!(w.warning||w.current||w.mode==='war'&&w.soon.length));
   notice.hidden=!w?.warning;notice.textContent=w?.warning||'';
   early.hidden=!w?.early||!w.ready.length;early.disabled=!w?.safe;
   early.textContent=w?.early?'Open '+w.seconds+'s':'';
@@ -654,11 +663,18 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    warHelp.textContent='Faction #'+w.opponentId+(Number.isSafeInteger(w.total)?' · '+w.total+' members':'')+
     ' · '+(w.ffRange||w.reason)+(w.retry?' · More FF in '+w.retry+'s':'')+' · Preview only. Attacks locked until war starts.';
   }
+  if(w?.previous){
+   next.disabled=menuNext.disabled=true;
+   label.textContent='Last verified';
+   meta.textContent='#'+w.previous[0].id+' · FF '+w.previous[0].ff.toFixed(2);
+   detail.hidden=false;detail.textContent=w.reason+' · '+w.age+'s old';warLine.hidden=false;
+   preview.hidden=true;
+  }
   const reason=view.lookup||findNext?null:view.reason;
   const accessible=[...new Set([view.openStatus,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
   next.setAttribute('aria-label',w?.mode==='war'?[label.textContent,meta.textContent,w.warning,warningText,preview.textContent].filter(Boolean).join(', '):accessible);
   // PDA can keep a native tooltip visible after the button has changed.
-  if(commandStrip&&(info||view.recheckId||findNext||view.openBusy))next.removeAttribute?.('title');
+  if(commandStrip&&(w||info||view.recheckId||findNext||view.openBusy))next.removeAttribute?.('title');
   else next.title=w?.preview?warHelp.textContent:accessible;
   const saveLabel=[findSave===true?'Find Chain Save targets':'Chain Save: outside ranked war hit',Number.isFinite(cs?.ff)?'FF '+cs.ff.toFixed(2):null,cs?.urgent?'Chain time low':null,cs?.reason||((commandStrip===true&&cs?.visible!==true)?'Available during an eligible ranked-war chain':null)].filter(Boolean).join(', ');
   save.setAttribute('aria-label',saveLabel);save.title=saveLabel;menuSave.title=saveLabel;menuSave.textContent=cs?.thresholdBlocked?'Save Chain unavailable: unverified timer':findSave===true?'Find Chain Save targets':Number.isFinite(cs?.ff)?'Chain Save · FF '+cs.ff.toFixed(2):'Chain Save';

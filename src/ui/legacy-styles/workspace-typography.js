@@ -214,6 +214,8 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host .fs-command-actions .fs-aa-stars .fs-aa-menu-note{grid-column:1/-1;white-space:normal}
 #factionstaxx-status-host .fs-command-actions .fs-aa-group .fs-aa-retal-label{white-space:normal;font-size:10px}
 #factionstaxx-status-host .fs-command-actions .fs-aa-war-line{display:flex;align-items:center;gap:6px;padding:2px 4px;font-size:11px;color:#e1dcef;background:#211e29}
+#factionstaxx-status-host .fs-command-actions .fs-aa-usage{flex:none;white-space:nowrap;color:#cbbaff;font-variant-numeric:tabular-nums}
+#factionstaxx-status-host .fs-command-actions .fs-aa-previous{color:#ffce8c}
 #factionstaxx-status-host .fs-command-actions .fs-aa-war-detail{flex:1;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #factionstaxx-status-host .fs-command-actions .fs-aa-war-conflict{flex:1;color:#ffce8c;font-weight:700;overflow-wrap:anywhere;white-space:normal}
 #factionstaxx-status-host .fs-command-actions .fs-aa-war-warning{color:#ffd384;font-weight:700}

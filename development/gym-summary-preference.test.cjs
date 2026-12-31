@@ -221,7 +221,7 @@ test('an explicit visible active gym label resolves a cached catalogue without r
 });
 test('status gym polls are independent of unrelated in-flight status calls',async()=>{
  const source=fs.readFileSync(path.resolve(__dirname,'../src/ui/shell/status-paint-poll.js'),'utf8'),calls=[];
- const env={Date,barPolling:true,barHost:{hidden:false},document:{hidden:false},statusBarAllowed:()=>true,
+ const env={Date,barPolling:true,warWorkspaceActive:()=>false,barHost:{hidden:false},document:{hidden:false},statusBarAllowed:()=>true,
   fsRefreshGymReading:()=>calls.push('gym'),fsRefreshGymStats:()=>calls.push('stats'),fsRefreshGymPerks:()=>calls.push('perks')};
  const poll=vm.runInNewContext(source+'\npollStatusBar',env);await poll();assert.deepEqual(calls,['gym','stats','perks']);
  env.document.hidden=true;await poll();assert.equal(calls.length,3);

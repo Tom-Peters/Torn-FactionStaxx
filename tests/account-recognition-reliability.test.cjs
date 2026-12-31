@@ -204,3 +204,14 @@ test('focused PDA War viewer leaves the manual, identity and active War reserves
  reset(20);c.warMode=()=> 'normal';await assert.rejects(check(),denied);
  reset(16);c.warMode=()=> 'preparing';c.hasPdaKey=false;await assert.rejects(check(),denied);
 });
+
+test('Command strip counts the last minute of local Torn reservations without making requests',()=>{
+ const now=Date.now(),hits=[now-60000,now-59999,now,now,now+1,null,'bad'];
+ const c={localStorage:{getItem:k=>{assert.equal(k,'staxx-torn-api-budget-v1');return JSON.stringify(hits);}},
+  warMode:()=> 'preparing',verified:{}};
+ require('node:vm').runInNewContext(section('const staxxTornSlots=','// END MODULAR CORE TORN REQUEST GOVERNOR'),c);
+ assert.deepEqual({...c.fsCommandBudget(now)},{used:3,limit:30});
+ assert.equal(c.fsCommandBudget(now+60001).used,0);
+ c.localStorage=null;c.sessionStorage={getItem:()=>JSON.stringify(hits)};
+ assert.equal(c.fsCommandBudget(now).used,3);
+});

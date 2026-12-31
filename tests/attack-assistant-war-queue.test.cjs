@@ -346,3 +346,39 @@ test('preview roster cooldown stays distinct from local budget and resets on opp
  s.opponentId=92;assert.equal(read().reason,'Checking roster');
  assert(!read().target);assert.deepEqual(calls,[]);
 });
+for(const preview of [false,true])test('Last verified rows during a roster wait stay inert and expire · '+(preview?'preparation':'live'),async()=>{
+ const {s,f,io,rows,screen}=fixture();
+ if(preview)Object.assign(s,{preview:true,kickoff:s.now+3600000});
+ let limited=false;
+ const board=async()=>{
+  if(limited)throw Object.assign(Error('retry'),{status:429,retryDelayMs:300000});
+  return {at:s.now,observed:s.now,actorId:1,version:1,warId:21,opponentId:91,rows};
+ };
+ const q=createWarQueue({current:()=>s,io:{...io,preview:board},readFF:()=>f,prepare:()=>true,verify:async()=>s.now,
+  offer:async()=>{},refresh:()=>{},page:()=>screen,openPage:()=>assert.fail('unexpected navigation'),request:board});
+ await q.tick();const first=q.view(1).ready[0];assert.ok(first);
+ limited=true;s.now+=60000;await q.tick();
+ const v=q.view(1);
+ assert.equal(v.age,60);assert.equal(v.previous[0].id,first.id);assert.equal(v.previous[0].ff,first.ff);
+ assert.equal(v.safe,false);assert.deepEqual(v.ready,[]);assert.equal(v.target,undefined);
+ assert.equal(v.early,undefined);assert.equal(v.retal,undefined);assert.equal(q.open(1,first.id,[],21),false);
+ s.now+=120001;assert.equal(q.view(1).previous,undefined);
+});
+test('Viewer waits retain display only for the same account, FF owner, match and permission scope',async()=>{
+ for(const change of ['consent','cacheScope','combatEpoch','actorId','opponentId','pageToken','auth','consentEpoch','revision']){
+  const {s,f,io,rows,screen}=fixture();io.memory={};
+  let limited=false;
+  const create=()=>createWarQueue({current:()=>s,io,readFF:()=>f,prepare:()=>true,verify:async(live,notice)=>{
+   if(!limited)return s.now;
+   notice('API budget',s.now+5000);return null;
+  },offer:async()=>{},refresh:()=>{},page:()=>screen,request:async()=>({
+   at:s.now,observed:s.now,actorId:s.actorId,version:1,warId:21,opponentId:s.opponentId,rows
+  })});
+  let q=create();await q.tick();const first=q.view(1).target;
+  limited=true;s.now+=10000;s.epoch='renewed';q=create();await q.tick();
+  const v=q.view(1);assert.equal(v.previous[0].id,first.id);assert.match(v.reason,/Retry in 5s/);
+  if(change in f||change==='combatEpoch')f[change]=change==='consent'?false:'different';
+  else s[change]=99;
+  assert.equal(q.view(s.actorId)?.previous,undefined,change);
+ }
+});

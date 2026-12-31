@@ -132,6 +132,17 @@ function fsBudgetDescribe(counts){
  if(total>60)return '';
  return [total+' shared',total-counts[counts.length-1]+' FactionStaxx',...labels.map((l,i)=>counts[i]?l+' '+counts[i]:'').filter(Boolean)].join(' \u00b7 ');
 }
+// Same rolling shared ledger as the request governor. The command bar
+// needs only a count and a local limit, never routes or provider data.
+function fsCommandBudget(now=Date.now()){
+ let hits=staxxTornLocalHits;
+ for(const storage of [()=>localStorage,()=>sessionStorage])try{
+  const raw=JSON.parse(storage().getItem(staxxTornSlots.budget)||'[]');
+  if(Array.isArray(raw)){hits=raw;break;}
+ }catch{}
+ const used=hits.filter(t=>Number.isFinite(t)&&t>now-60000&&t<=now).length;
+ return {used,limit:fsTornBudgetLimit(warMode(verified?.war),'identity')};
+}
 function fsBudgetSummary(now=Date.now()){
  for(const get of [()=>localStorage,()=>sessionStorage])try{
   const store=get(),hits=JSON.parse(store.getItem(staxxTornSlots.budget)||'[]');

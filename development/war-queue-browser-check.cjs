@@ -40,15 +40,26 @@ async function setup(high=false){
   if(u.pathname.endsWith('/faction'))return {faction:{id:57819,position:'Member'}};
   return {energy:{current:0,maximum:150},cooldowns:{drug:0,medical:0,booster:0}};
  }
- window.fetch=async url=>({ok:true,status:200,json:async()=>torn(new URL(url))});
+ const switching=preview==='preload'||preview==='switch';
+ // Exercise both arrival orders without depending on network timing.
+ let rosterReady,statsReady;
+ const roster=new Promise(r=>rosterReady=r),stats=new Promise(r=>statsReady=r);
+ async function order(u){
+  if(u.pathname.endsWith('/members')){
+   if(preview==='switch')await stats;
+   rosterReady();
+  }
+ }
+ window.fetch=async url=>{const u=new URL(url);await order(u);return {ok:true,status:200,json:async()=>torn(u)};};
  window.PDA_httpGet=async (url,headers)=>{
   const u=new URL(url),path=u.pathname.split('/').at(-1);calls.push(path);
   if(preview&&headers?.Authorization==='ApiKey zzzzzzzzzzzzzzzz'){
    calls.push('own FF');return res({profile:{id:preview==='wrong'?321:id,name:'Fixture'}});
   }
-  if(u.origin==='https://api.torn.com')return res(torn(u));
+  if(u.origin==='https://api.torn.com'){await order(u);return res(torn(u));}
   if(path==='me')return res(member);
   if(path==='check-key')return res({registered:true});
+  if(path==='get-stats'){window.batch=u.searchParams.get('targets').split(',').map(Number);statsReady();}
   if(path==='get-stats')return res(u.searchParams.get('targets').split(',').map(n=>({player_id:+n,fair_fight:preview&&+n===460?4:high?2.25:1.4,last_updated:Date.now()-1500})));
   if(path==='attack-preferences'&&preview==='roster'){
    localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(26).fill(Date.now()-55000)));
@@ -57,15 +68,16 @@ async function setup(high=false){
    ...(high?{'modes.war.minFF':2,'modes.war.maxFF':2.5,'modes.chain.minFF':2,'modes.chain.maxFF':2.5,'modes.mug.minFF':2,'modes.mug.maxFF':2.5}:{})}});
   return {status:503,responseText:'{}'};
  };
- let revision=2,preferred=preview&&preview!=='switch'?'war':'chain';
+ let revision=2,preferred=preview&&!switching?'war':'chain';
  window.PDA_httpPut=async(url,h,body)=>{
   const edit=JSON.parse(body);
-  if(preview!=='switch'||!url.endsWith('/attack-preferences')||edit.expectedRevision!==revision)return {status:409,responseText:'{}'};
+  if(!switching||!url.endsWith('/attack-preferences')||edit.expectedRevision!==revision)return {status:409,responseText:'{}'};
   preferred=edit.patch.preferredMode;calls.push('select '+preferred);
   return res({version:1,actorId:id,revision:++revision,values:{enabled:true,showTopBar:true,preferredMode:edit.patch.preferredMode}});
  };
  window.PDA_httpPost=async(url,h,body)=>{
   const req=JSON.parse(body),at=Date.now();calls.push(req.action);
+  if(preview==='preload'&&req.action==='list'){await roster;await new Promise(r=>setTimeout(r,100));}
   const unavailable=sessionStorage.getItem('unavailable');
   if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',summary:{wins:3,losses:0,attempts:3,measured:3,earned:6,retals:1,retalMeasured:3},
    claimed:sessionStorage.getItem('collision')?[{id:456,until:at+28000},{id:999,until:at+12000}]:[],
@@ -97,7 +109,7 @@ async function setup(high=false){
   await page.goto('https://www.torn.com/index.php');
   const load=async()=>{await page.evaluate(setup);await page.addScriptTag({content:installer});};
   await page.goto('https://www.torn.com/gym.php');
-  for(const phase of ['preparing','stacking','busy','roster','wrong','switch']){
+  for(const phase of ['preparing','stacking','busy','roster','wrong','preload','switch']){
    await page.evaluate(setup,phase);
    await page.addScriptTag({content:installer});
    const preview=page.locator('.fs-aa-bar[data-war=preview]:visible'),cycle=preview.locator('.fs-aa-next');
@@ -111,15 +123,21 @@ async function setup(high=false){
     await cycle.filter({hasText:'Next preview'}).waitFor({timeout:8500});
     assert.match(await cycle.innerText(),/#457.*FF 1.40/);
     for(const key of ['own FF','get-stats'])assert.equal(await page.evaluate(k=>calls.filter(x=>x===k).length,key),1);
-   }else if(phase==='switch'){
+   }else if(phase==='switch'||phase==='preload'){
     const bar=page.locator('.fs-aa-bar:visible');
     await bar.locator('.fs-aa-next').filter({hasText:'Open Next'}).waitFor();
     await bar.locator('.fs-aa-drop').tap();
     await bar.locator('.fs-aa-mode[aria-label=war]').tap();
-    await cycle.filter({hasText:/FF in [0-9]+s/}).waitFor();
-    assert(await cycle.isDisabled());
-    assert.equal(await page.evaluate(()=>calls.filter(x=>x==='get-stats').length),1);
-    await cycle.filter({hasText:'Next preview'}).waitFor({timeout:70000});
+    if(phase==='switch'){
+     await cycle.filter({hasText:/FF in [0-9]+s/}).waitFor();
+     assert(await cycle.isDisabled());
+     assert.equal(await page.evaluate(()=>calls.filter(x=>x==='get-stats').length),1);
+     await cycle.filter({hasText:'Next preview'}).waitFor({timeout:70000});
+    }else{
+     await cycle.filter({hasText:'Next preview'}).waitFor({timeout:3000});
+     assert.deepEqual(await page.evaluate(()=>batch.slice().sort()),[456,457,459,460,461,777]);
+     assert.equal(await page.evaluate(()=>calls.filter(x=>x==='get-stats').length),1);
+    }
     assert.match(await cycle.innerText(),/#457.*FF 1.40/);
     await preview.locator('.fs-aa-drop').tap();
     await preview.locator('.fs-aa-mode[aria-label=mug]').tap();
@@ -149,6 +167,9 @@ async function setup(high=false){
     }
     assert(await page.evaluate(()=>calls.includes('own FF')));
    }
+   const usage=page.locator('.fs-aa-bar:visible .fs-aa-usage:visible');
+   assert.match(await usage.innerText(),/^API [0-9]+\/30$/);
+   assert.match(await usage.getAttribute('aria-label'),/last 60 seconds/);
    const rosters=await page.evaluate(()=>calls.filter(x=>x?.startsWith('/v2/faction/')));
    assert(rosters.length>0&&rosters.length<=(phase==='switch'?2:1)&&rosters.every(path=>path==='/v2/faction/987/members'));
    assert.deepEqual(await page.evaluate(()=>calls.filter(x=>['war-board','war-pick','war-finish','claim'].includes(x))),[]);
