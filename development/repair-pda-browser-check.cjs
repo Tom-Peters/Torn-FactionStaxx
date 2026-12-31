@@ -407,7 +407,12 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     const expected=ffCase==='rank-low'?/Find targets|Searching|FF 1\.00/:/Find targets|Searching|FF 1\.40|No saved match/;
     assert.match(await next.locator('.fs-aa-meta').innerText(),expected);
    }
-   else assert.equal(await next.locator('.fs-aa-meta').innerText(),scenario==='prep-conflict'?'Phase unknown':label);
+   else {
+    // These fixtures deliberately have FFScouter off. An agreed match should
+    // identify the missing setting, but a conflicting fixture stays closed.
+    assert.equal(await next.locator('.fs-aa-meta').innerText(),scenario==='prep-conflict'?'Phase unknown':'Check FFScouter');
+    assert.equal(await next.isDisabled(),true);
+   }
    assert.equal(await bar.locator('[data-metric=reset]:visible').count(),0);
    assert.match(await bar.locator('.fs-top-plan:visible').innerText(),/Starts in/);
    for(const width of [320,360,390,768]){
@@ -834,7 +839,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
       assert.equal(await bar.locator('.fs-combat-controls:visible').count(),mode==='minimal'?0:1);
       // The attack runtime rejects a narrower basis on its next measurement.
       assert.equal(await bar.locator('.fs-command-actions').evaluate(el=>getComputedStyle(el).flexBasis),'280px');
-      assert.equal(await bar.locator('.fs-aa-next:visible .fs-aa-meta').innerText(),'Preparing');
+      assert.equal(await bar.locator('.fs-aa-next:visible .fs-aa-meta').innerText(),'Check FFScouter');
       assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       heights[mode]=await bar.evaluate(el=>el.offsetHeight);
      }

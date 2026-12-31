@@ -49,14 +49,22 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  let warQueue=null,prewarDue=0;
  function warContext(){
   const s=isAdmitted()===true?runtime.current():null;
-  if(!s?.warId||!s.foreground||!isHostAvailable(s)||document.visibilityState!=='visible'||document.hasFocus?.()!==true||
+  if(!s?.foreground||!isHostAvailable(s)||document.visibilityState!=='visible'||document.hasFocus?.()!==true||
      !Number.isSafeInteger(s.authorizationAt)||s.now<s.authorizationAt||s.now-s.authorizationAt>=60000)return null;
   const r=runtime.snapshot(),raw=readInput(s),w=raw?.verified?.war;
   if(!r?.preferenceRecord||r.actorId!==s.actorId||s.epoch!==r.epoch||s.pageToken!==r.pageToken||
-     w?.mode!=='war'||w.warId!==s.warId||raw.session?.token!==s.auth||raw.scope?.consent!==true||raw.scope?.permitted!==true||
-     !Number.isSafeInteger(w.startAt)||w.startAt<=0||w.startAt>s.now)return null;
+     !w||raw.session?.token!==s.auth||raw.scope?.consent!==true||raw.scope?.permitted!==true||
+     !Number.isSafeInteger(w.startAt)||w.startAt<=0)return null;
+  const kickoff=agreedKickoff(raw.verified,s.now);
+  if(kickoff){
+   if(s.warId!==null||!warIO?.preview||w.opponentId===raw.sourceScope?.factionId||
+      !Number.isFinite(raw.limits?.scheduleMs)||s.now-w.observed>=raw.limits.scheduleMs)return null;
+  }else if(!s.warId||w.mode!=='war'||w.warId!==s.warId||w.startAt>s.now)return null;
   const record=preferencePolicy.record(r.preferenceRecord,s.actorId),preferences=preferencePolicy.runtime(record.values);
-  if(!preferences.enabled||!preferences.showTopBar)return null;
+  if(!preferences.enabled||!preferences.showTopBar||kickoff&&preferences.preferredMode!=='war')return null;
+  // This projection belongs only to the local queue. Runtime war authority stays null.
+  if(kickoff)return {...s,preferences,maxFF:record.values['modes.war.maxFF'],revision:record.revision,
+   preview:true,kickoff,warId:w.warId,opponentId:w.opponentId,warAt:w.observed};
   return {...s,preferences,maxFF:record.values['modes.war.maxFF'],revision:record.revision,opponentId:w.opponentId,
    order:raw.adviceReference?.override?.order||raw.adviceReference?.order};
  }
@@ -64,7 +72,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  async function warmWar(s){
   if(!warIO||!s?.foreground||s.warId||s.now<prewarDue)return;
   const r=runtime.snapshot()?.preferenceRecord,raw=readInput(s),w=raw?.verified?.war;
-  if(!r?.values?.enabled||r.values.showTopBar===false||!agreedKickoff(raw?.verified,s.now)||w.startAt-s.now>3600000)return;
+  if(!r?.values?.enabled||r.values.showTopBar===false||r.values.preferredMode==='war'||!agreedKickoff(raw?.verified,s.now)||w.startAt-s.now>3600000)return;
   const ids=warIO.prewar(s.now).filter(n=>Number.isSafeInteger(n)&&n>0&&n!==s.actorId).slice(0,205);
   if(!ids.length||!prepareRanking(s.actorId))return;
   const f=readFFState();if(!f?.enabled||!f.consent||f.busy||f.cooldownUntil>s.now)return;

@@ -64,7 +64,7 @@ function fsAttackBarMatches(a,b){
 }
 fsAttackCommandHost.addEventListener?.('click',e=>{
  if(!e.isTrusted||!e.target.closest('.fs-aa-next,.fs-aa-targets,.fs-aa-enemies,.fs-aa-enemy,.fs-aa-enemy-rank')||
-    !fsAttackCommandHost.querySelector('.fs-aa-bar:not([hidden]) .fs-aa-targets:not([hidden]),.fs-aa-bar[data-war=active]:not([hidden]) .fs-aa-next:not([hidden])'))return;
+    !fsAttackCommandHost.querySelector('.fs-aa-bar:not([hidden]) .fs-aa-targets:not([hidden]),.fs-aa-bar:is([data-war=active],[data-war=preview]):not([hidden]) .fs-aa-next:not([hidden])'))return;
  const ctx=fsAttackBarContext(),state=fsAttackTransportOwner()?.guardedState();
  if(ctx&&state?.pilotPlayerId===ctx.id&&Number.isSafeInteger(state.authorizationAt)){
   fsAttackBarSeen=ctx;fsAttackBarUse={ctx,at:state.authorizationAt};
@@ -119,7 +119,7 @@ function fsSyncStatusShortcuts(){
      const at=owner.guardedState().authorizationAt;
      if(fsAttackBarUse?.passive)fsAttackBarUse=null;
      if(Number.isSafeInteger(at)&&document.hasFocus?.()===true&&
-        fsAttackCommandHost.querySelector('.fs-aa-bar:not([hidden]) .fs-aa-targets:not([hidden]),.fs-aa-bar[data-war=active]:not([hidden]) .fs-aa-next:not([hidden])')?.getClientRects().length&&
+        fsAttackCommandHost.querySelector('.fs-aa-bar:not([hidden]) .fs-aa-targets:not([hidden]),.fs-aa-bar:is([data-war=active],[data-war=preview]):not([hidden]) .fs-aa-next:not([hidden])')?.getClientRects().length&&
         fsAttackReadFFState()?.consent)fsAttackBarUse={ctx,at,passive:true};
     }
     if(active===null)fsAttackRenewCommand();

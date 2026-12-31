@@ -5,6 +5,7 @@ const installer=fs.readFileSync(process.argv[2]||'FactionStaxx.user.js','utf8').
 async function setup(high=false){
  const id=123,now=Date.now(),permissions=['personal','status_bar','war'],token='a'.repeat(64);
  window.calls=[];
+ const preview=typeof high==='string'?high:null;if(preview)high=false;
  for(const purpose of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+purpose+'-consent-'+id,'0');
  localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
  for(const k of ['ff','ff-consent'])localStorage.setItem('fs-combat-'+id+'-'+k,'1');
@@ -12,8 +13,20 @@ async function setup(high=false){
  const grant={version:1,playerId:id,enabled:true,audience:'member',modules:['feature.attack-assistant']};
  const member={id,name:'Fixture',permissions,groups:['member'],collectionEnabled:false,competitionsEnabled:false,
  war:{phase:'war',mode:'war',warId:42,opponentId:987,startAt:now-120000,observed:now},attackAssistantPilot:grant};
+ if(preview){
+  member.war={phase:'preparation',mode:'preparing',warId:42,opponentId:987,
+   startAt:now+(preview==='stacking'?3600000:259200000),observed:now-290000};
+  window.GM_getValue=(k,d)=>k==='factionstaxx-ffscouter-key-v1:'+id?'zzzzzzzzzzzzzzzz':d;
+ }
  const res=data=>({status:200,responseText:JSON.stringify(data)});
  function torn(u){
+  if(preview&&u.pathname.endsWith('/members')){
+   calls.push(u.pathname);
+   if(u.pathname!=='/v2/faction/987/members')return {};
+   return {members:[456,457,458,459,460,461].map(n=>({id:n,name:'Matched '+n,
+    status:{state:n===458?'Traveling':n===459?'Hospital':'Okay',until:n===459?Math.floor(Date.now()/1000)+120:0},
+    last_action:{status:n===457?'Online':'Offline'}}))};
+  }
   if(u.pathname.endsWith('/attacksfull'))calls.push('history-read');
   if(!high&&u.pathname.endsWith('/attacksfull'))return {attacks:[{id:95,attacker:{id},defender:{id:457},result:'Attacked',ended:Math.floor(Date.now()/1000)-1}]};
   if(high&&u.pathname.endsWith('/attacksfull'))return {attacks:[{id:79,attacker:{id},defender:{id:456},result:'Mugged',ended:Math.floor(Date.now()/1000)-25}]};
@@ -22,15 +35,25 @@ async function setup(high=false){
   return {energy:{current:0,maximum:150},cooldowns:{drug:0,medical:0,booster:0}};
  }
  window.fetch=async url=>({ok:true,status:200,json:async()=>torn(new URL(url))});
- window.PDA_httpGet=async url=>{
+ window.PDA_httpGet=async (url,headers)=>{
   const u=new URL(url),path=u.pathname.split('/').at(-1);calls.push(path);
+  if(preview&&headers?.Authorization==='ApiKey zzzzzzzzzzzzzzzz'){
+   calls.push('own FF');return res({profile:{id:preview==='wrong'?321:id,name:'Fixture'}});
+  }
   if(u.origin==='https://api.torn.com')return res(torn(u));
   if(path==='me')return res(member);
   if(path==='check-key')return res({registered:true});
-  if(path==='get-stats')return res(u.searchParams.get('targets').split(',').map(n=>({player_id:+n,fair_fight:high?2.25:1.4,last_updated:Date.now()-1500})));
-  if(path==='attack-preferences')return res({actorId:id,version:1,revision:2,values:{enabled:true,showTopBar:true,preferredMode:'chain',
+  if(path==='get-stats')return res(u.searchParams.get('targets').split(',').map(n=>({player_id:+n,fair_fight:preview&&+n===460?4:high?2.25:1.4,last_updated:Date.now()-1500})));
+  if(path==='attack-preferences')return res({actorId:id,version:1,revision,values:{enabled:true,showTopBar:true,preferredMode:preferred,
    ...(high?{'modes.war.minFF':2,'modes.war.maxFF':2.5,'modes.chain.minFF':2,'modes.chain.maxFF':2.5,'modes.mug.minFF':2,'modes.mug.maxFF':2.5}:{})}});
   return {status:503,responseText:'{}'};
+ };
+ let revision=2,preferred=preview&&preview!=='switch'?'war':'chain';
+ window.PDA_httpPut=async(url,h,body)=>{
+  const edit=JSON.parse(body);
+  if(preview!=='switch'||!url.endsWith('/attack-preferences')||edit.expectedRevision!==revision)return {status:409,responseText:'{}'};
+  preferred=edit.patch.preferredMode;calls.push('select '+preferred);
+  return res({version:1,actorId:id,revision:++revision,values:{enabled:true,showTopBar:true,preferredMode:edit.patch.preferredMode}});
  };
  window.PDA_httpPost=async(url,h,body)=>{
   const req=JSON.parse(body),at=Date.now();calls.push(req.action);
@@ -44,7 +67,7 @@ async function setup(high=false){
     observedAt:at-1000,lastActionAt:at-(req.mode==='chain'?25:1)*86400000}));
    return res({actorId:id,mode:req.mode,at,candidates,pool:{page,total:51,recent:51,oldest:at-1000,latest:at-1000}});
   }
-  if(req.action==='list')return res({actorId:id,mode:req.mode,at,candidates:[{id:456,observedAt:at-1000,level:20,lastActionAt:at-(req.mode==='chain'?25:1)*86400000}],pool:{page:0,total:1,recent:1,oldest:at-1000,latest:at-1000}});
+  if(req.action==='list')return res({actorId:id,mode:req.mode,at,candidates:[{id:preview?777:456,observedAt:at-1000,level:20,lastActionAt:at-(req.mode==='chain'?25:1)*86400000}],pool:{page:0,total:1,recent:1,oldest:at-1000,latest:at-1000}});
   if(req.action==='war-pick'){sessionStorage.setItem('fixture-lease',String(req.target));return new Promise(()=>{});}
   return res({});
  };
@@ -64,6 +87,57 @@ async function setup(high=false){
  try{
   await page.goto('https://www.torn.com/index.php');
   const load=async()=>{await page.evaluate(setup);await page.addScriptTag({content:installer});};
+  for(const phase of ['preparing','stacking','wrong','switch']){
+   await page.evaluate(setup,phase);
+   await page.addScriptTag({content:installer});
+   const preview=page.locator('.fs-aa-bar[data-war=preview]:visible'),cycle=preview.locator('.fs-aa-next');
+   if(phase==='switch'){
+    const bar=page.locator('.fs-aa-bar:visible');
+    await bar.locator('.fs-aa-next').filter({hasText:'Open Next'}).waitFor();
+    await bar.locator('.fs-aa-drop').tap();
+    await bar.locator('.fs-aa-mode[aria-label=war]').tap();
+    await cycle.filter({hasText:/FF in [0-9]+s/}).waitFor();
+    assert(await cycle.isDisabled());
+    assert.equal(await page.evaluate(()=>calls.filter(x=>x==='get-stats').length),1);
+    await cycle.filter({hasText:'Next preview'}).waitFor({timeout:70000});
+    assert.match(await cycle.innerText(),/#457.*FF 1.40/);
+    await preview.locator('.fs-aa-drop').tap();
+    await preview.locator('.fs-aa-mode[aria-label=mug]').tap();
+    await bar.locator('.fs-aa-current-mode').filter({hasText:'Mug'}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x?.startsWith('select '))),['select war','select mug']);
+    assert.equal(await preview.count(),0);
+   }else if(phase==='wrong'){
+    await cycle.filter({hasText:'Wrong FFS key'}).waitFor();
+    assert(await cycle.isDisabled());
+    assert(!await page.evaluate(()=>calls.includes('get-stats')));
+   }else{
+    await cycle.filter({hasText:'Next preview'}).waitFor();
+    assert.match(await cycle.innerText(),/#457.*FF 1.40/);
+    await cycle.tap();
+    await cycle.filter({hasText:'#456'}).waitFor();
+    await preview.locator('.fs-aa-drop').tap();
+    const rows=preview.locator('.fs-aa-lineup-row:visible');
+    assert.deepEqual(await rows.locator('.fs-aa-person').allTextContents(),['Matched 456','Matched 461','Matched 457']);
+    assert.equal(await rows.locator('button,a').count(),0);
+    assert.match(await preview.innerText(),/Faction #987 · 6 members/);
+    assert.match(await preview.innerText(),/Attacks locked/);
+    assert.equal(await preview.locator('.fs-aa-retal:visible,.fs-aa-war-hide:visible').count(),0);
+    for(const width of [320,360,390]){
+     await page.setViewportSize({width,height:780});
+     assert(await rows.evaluateAll(items=>items.every(x=>x.scrollWidth<=x.clientWidth+1)));
+     assert(await cycle.evaluate(x=>x.scrollWidth<=x.clientWidth+1));
+    }
+    assert(await page.evaluate(()=>calls.includes('own FF')));
+   }
+   const rosters=await page.evaluate(()=>calls.filter(x=>x?.startsWith('/v2/faction/')));
+   assert(rosters.length>0&&rosters.length<=(phase==='switch'?2:1)&&rosters.every(path=>path==='/v2/faction/987/members'));
+   assert.deepEqual(await page.evaluate(()=>calls.filter(x=>['war-board','war-pick','war-finish','claim'].includes(x))),[]);
+   assert.equal(page.url(),'https://www.torn.com/index.php');
+   assert.deepEqual(errors,[]);
+   console.log('PASS matched preview',phase);
+   await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
+   await page.reload();
+  }
   await load();
   const bar=page.locator('.fs-aa-bar:visible'),next=bar.locator('.fs-aa-next'),drop=bar.locator('.fs-aa-drop');
   await next.filter({hasText:'Online'}).waitFor();

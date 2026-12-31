@@ -42,7 +42,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  function fillLineup(v){
   const rows=v.lineup||[],war=v.mode==='war';
   lineup.hidden=!commandStrip||!rows.length;
-  available.textContent=v.urgent?'Under '+v.timer+'s · Easy wins':v.count+' '+(war?'ready':'queued');
+  available.textContent=v.urgent?'Under '+v.timer+'s · Easy wins':v.count+' '+(v.warInfo?.preview?'matched':war?'ready':'queued');
   for(const [i,place] of places.entries()){
    const {row,person,status,ff,note,forecast,chance,respect}=place,t=rows[i];
    const e=war&&t?.estimate;
@@ -55,7 +55,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    const starred=v.stars?.includes(t.id);
    person.textContent=war?t.name:(starred?'★ ':'')+'#'+t.id;
    person.title=war?t.name+' ['+t.id+']':'Level '+t.level;
-   status.textContent=war?t.until?'Soon':t.online?'Online':'Offline':'L'+t.level;
+   status.textContent=war?t.until?'Soon':t.activityKnown===false?'Unknown':t.online?'Online':'Offline':'L'+t.level;
    status.dataset.online=String(war&&t.online&&!t.until);
    ff.textContent='FF '+(war?t.ff:t.value).toFixed(2);
    note.textContent=war?t.finish:v.mode==='mug'&&Number.isFinite(t.per25)?'$'+t.per25.toLocaleString('en-US')+'/25E':t.activity?t.activity+' ago':(t.days?t.days+'d':'<1d')+' ago';
@@ -447,6 +447,11 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   const {actorId,view,presentation,chainSave,findNext,findSave}=current;
   if(!positive(actorId))return;
   const chosen=source==='chain-save'?chainSave:view;
+  if(kind==='open'&&source==='next'&&view.warInfo?.preview){
+   const w=view.warInfo;
+   if(w.ready.length>1)onAction({kind:'war-cycle',actorId,mode:'war',war:w.war,targetId:w.target.id});
+   return;
+  }
   if(kind==='open'&&source==='next'&&view.recheckId&&findNext){
    close(false);onAction({kind:'recheck',source,actorId,mode:view.mode,targetId:view.recheckId});return;
   }
@@ -507,7 +512,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   const validNext=positive(view?.targetId)&&view?.canOpen===true&&p.canOpen===true;
   const validSave=cs?.visible===true&&positive(cs.targetId)&&cs.canOpen===true;
   next.disabled=menuNext.disabled=!validNext&&findNext!==true;save.disabled=menuSave.disabled=!validSave&&findSave!==true;
-  menuNext.hidden=split;menuSave.hidden=cs?.visible!==true;menuSkip.disabled=view?.canSkip!==true||!positive(view?.targetId);menuSkipSave.hidden=cs?.visible!==true;menuSkipSave.disabled=!positive(cs?.targetId);
+  menuNext.hidden=split;menuSkip.hidden=false;menuSave.hidden=cs?.visible!==true;menuSkip.disabled=view?.canSkip!==true||!positive(view?.targetId);menuSkipSave.hidden=cs?.visible!==true;menuSkipSave.disabled=!positive(cs?.targetId);
   const n=Number.isSafeInteger(p.count)&&p.count>=0?p.count:0;
   const tone=['war','normal','retaliation'].includes(p.tone)?p.tone:'normal';
   next.dataset.tone=tone;save.dataset.tone=['red','amber','normal'].includes(cs?.tone)?cs.tone:'normal';
@@ -552,7 +557,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const w=view.warInfo,t=w?.target;
   fillLineup(view);queueInfo(view);showOptions(view);
-  root.setAttribute('data-war',w?'active':'none');
+  root.setAttribute('data-war',w?.preview?'preview':w?'active':'none');
   if(commandStrip)renderStars(view,actorId);
   if(view.queued&&view.urgent){label.textContent=view.canOpen?'Easy win':label.textContent;preview.textContent+=' · Under '+view.timer+'s · Lowest FF';}
   if(view.queued&&view.mode==='mug'&&Number.isFinite(view.per25))preview.textContent+=' · Est. $'+view.per25.toLocaleString('en-US')+' / 25E';
@@ -597,8 +602,9 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    spread.setAttribute('aria-pressed',String(!spread.disabled&&w.config.spread==='On'));
    options.get('lead').textContent=w.config.lead?'Open '+w.config.lead+'s early':'Early open off';
    for(const [k,b] of options)b.setAttribute('aria-label',k+' · '+b.textContent+(b===overflow?' · '+overflow.title:''));
-   hide.hidden=!t;hide.textContent=t?'Hide '+t.name+' this war':'';
-   restore.hidden=!w.hidden;restore.textContent='Restore hidden ('+w.hidden+')';
+   for(const key of ['hospital','lead','spread','overflow'])options.get(key).hidden=!!w.preview;
+   hide.hidden=!!w.preview||!t;hide.textContent=t?'Hide '+t.name+' this war':'';
+   restore.hidden=!!w.preview||!w.hidden;restore.textContent='Restore hidden ('+w.hidden+')';
    const r=w.summary;
    const valid=r&&[r.wins,r.losses,r.attempts,r.measured].every(x=>Number.isSafeInteger(x)&&x>=0)&&
      r.measured<=r.attempts&&r.wins+r.losses<=r.attempts&&Number.isFinite(r.earned)&&r.earned>=0;
@@ -637,16 +643,28 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    if(view.queued&&view.urgent)order.hidden=true;
    if(w?.mode==='war'&&t&&w.safe){nextIcon.hidden=false;icon(nextIcon,'swords');}
   }
+  if(w?.preview){
+   const cycle=!saving&&w.ready.length>1;
+   next.disabled=menuNext.disabled=!cycle;
+   label.textContent=cycle?'Next preview':'War preview';
+   menuSkip.hidden=true;
+   meta.textContent=t?'#'+t.id+' · FF '+t.ff.toFixed(2):w.reason;
+   preview.textContent=t?t.name+' · '+w.ready.length+' matched':w.reason;
+   preview.hidden=!!t;
+   warHelp.textContent='Faction #'+w.opponentId+(Number.isSafeInteger(w.total)?' · '+w.total+' members':'')+
+    ' · '+(w.ffRange||w.reason)+(w.retry?' · More FF in '+w.retry+'s':'')+' · Preview only. Attacks locked until war starts.';
+  }
   const reason=view.lookup||findNext?null:view.reason;
   const accessible=[...new Set([view.openStatus,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
   next.setAttribute('aria-label',w?.mode==='war'?[label.textContent,meta.textContent,w.warning,warningText,preview.textContent].filter(Boolean).join(', '):accessible);
   // PDA can keep a native tooltip visible after the button has changed.
   if(commandStrip&&(info||view.recheckId||findNext||view.openBusy))next.removeAttribute?.('title');
-  else next.title=accessible;
+  else next.title=w?.preview?warHelp.textContent:accessible;
   const saveLabel=[findSave===true?'Find Chain Save targets':'Chain Save: outside ranked war hit',Number.isFinite(cs?.ff)?'FF '+cs.ff.toFixed(2):null,cs?.urgent?'Chain time low':null,cs?.reason||((commandStrip===true&&cs?.visible!==true)?'Available during an eligible ranked-war chain':null)].filter(Boolean).join(', ');
   save.setAttribute('aria-label',saveLabel);save.title=saveLabel;menuSave.title=saveLabel;menuSave.textContent=cs?.thresholdBlocked?'Save Chain unavailable: unverified timer':findSave===true?'Find Chain Save targets':Number.isFinite(cs?.ff)?'Chain Save · FF '+cs.ff.toFixed(2):'Chain Save';
   menuNext.textContent=text===meta.textContent?text:text+' · '+meta.textContent;
-  menuNext.setAttribute('aria-label',accessible);
+  if(w?.preview)menuNext.textContent=label.textContent+' · '+meta.textContent;
+  menuNext.setAttribute('aria-label',w?.preview?menuNext.textContent:accessible);
   for(const [m,b] of modeButtons){const state=p.dropdown?.modes?.find(x=>x.id===m);b.hidden=!!w&&!['war','chain','mug'].includes(m);b.setAttribute('aria-pressed',String(w?m===w.mode:state?.preferred===true));b.dataset.active=String(state?.active===true);b.disabled=!state;}
  }
  root.hidden=true;host.append(root);
