@@ -287,6 +287,32 @@ async function setup(high=false){
   await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
   await page.setViewportSize({width:390,height:780});
   await page.goto('https://www.torn.com/gym.php');
+  // Simulate a visible sidebar before the slower resource request returns.
+  await page.evaluate(()=>document.body.insertAdjacentHTML('afterbegin','<div id="sidebarroot"><div class="bar_test energy_test"><span class="bar-value">40 / 150</span></div></div>'));
+  await page.evaluate(setup,'stacking');await page.addScriptTag({content:installer});
+  const stackHost=page.locator('#factionstaxx-status-host'),stack=stackHost.locator('.fs-stack-jump');
+  await stack.filter({hasText:'960 E left'}).waitFor();
+  for(const style of ['compact','static']){
+   await stackHost.locator('.fs-header-style-select').selectOption(style);
+   for(const width of [320,360,390]){
+    await page.setViewportSize({width,height:780});
+    const row=stackHost.locator('.fs-combat-controls button:visible');
+    assert.deepEqual(await row.allTextContents(),['960 E left','Travel','Meds','War']);
+    assert(await row.evaluateAll(items=>items.every(n=>n.offsetTop===items[0].offsetTop&&n.scrollWidth<=n.clientWidth+1)));
+    assert(await stackHost.locator('.fs-top-data').isHidden());
+    assert(await stackHost.locator('.fs-top-hint').isHidden());
+   }
+  }
+  await stackHost.locator('.fs-header-style-select').selectOption('full');
+  assert(await stack.isHidden());assert.match(await stackHost.locator('.fs-top-data').innerText(),/960 E/);
+  await stackHost.locator('.fs-header-style-select').selectOption('compact');
+  await page.locator('#sidebarroot .bar-value').evaluate(el=>el.textContent='1000 / 150');
+  await stack.filter({hasText:'Stacked'}).waitFor();
+  await stack.tap();await page.locator('#factionstaxx-root .sx-panel:visible').waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('PASS stacking beside Travel, Full details and target completion');
+  await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
+  await page.goto('https://www.torn.com/gym.php');
   for(const phase of ['browse','preparing','stacking','busy','roster','wrong','preload','switch']){
    await page.evaluate(setup,phase);
    await page.addScriptTag({content:installer});

@@ -3,6 +3,11 @@ const fsNativeToggle=button('War List',null,()=>fsSetCombatToggle('native'),'fs-
 fsNativeToggle.setAttribute('aria-pressed','false');fsNativeToggle.title='Toggle enhanced war list';
 const fsFFToggle=button('FFS',fsCombatControls,()=>fsSetCombatToggle('ff'));
 fsFFToggle.setAttribute('aria-pressed','false');
+// Keep the existing energy tile's route and permission checks.
+const fsStackJump=button('Stack \u2014',fsCombatControls,()=>{
+ if(!barResuming&&statusBarAllowed()&&warMode(verified?.war)==='stacking')barValues.objectives.parentElement.click();
+},'fs-stack-jump');
+fsStackJump.hidden=true;
 const fsTravelJump=button('Travel',fsCombatControls,()=>{if(fsCombatAllowed()&&warWorkspaceActive())location.href='https://www.torn.com/travelagency.php';});
 fsTravelJump.classList.add('fs-travel-jump');fsTravelJump.hidden=true;fsTravelJump.title='Open Torn travel agency';fsTravelJump.setAttribute('aria-label','Open Torn travel agency');
 const fsFactionPath='https://www.torn.com/factions.php?step=your&type=1';

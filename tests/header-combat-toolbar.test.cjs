@@ -5,7 +5,7 @@ const paint=read('status-paint-poll'),lifecycle=read('status-lifecycle');
 const energy=new Function(paint+'\nreturn fsCommandEnergyView')();
 const helpers=lifecycle.slice(lifecycle.indexOf('function fsCompactHeaderOffset'),lifecycle.indexOf('function fsSyncCompactHeaderStickiness'));
 test('personal energy prefers native and preserves stacks, threshold and unknown',()=>{
- assert.deepEqual(energy({current:24,maximum:150},{current:99,maximum:150}),{attacks:0,text:'24/150',tone:'danger',source:'Visible Torn energy'});
+ assert.deepEqual(energy({current:24,maximum:150},{current:99,maximum:150}),{current:24,attacks:0,text:'24/150',tone:'danger',source:'Visible Torn energy'});
  assert.equal(energy({current:25,maximum:150},null).tone,'good');
  assert.equal(energy(null,{current:1000,maximum:150}).text,'1000/150');
  assert.equal(energy(null,{current:0,maximum:150}).tone,'danger');
@@ -77,4 +77,27 @@ test('next hit uses the actual tick and increment and hides stale, unknown or mi
  assert.equal(wait(sample,null,at+180000),null);
  assert.equal(wait({...sample,energyRegen:null},null,at),null);
  assert.equal(wait({...sample,energy:{...energy,current:20}},null,at+50000),null);
+});
+
+test('stack shortcut shares the toolbar reading, respects the target and preserves warnings',()=>{
+ const mode=fs.readFileSync(path.join(__dirname,'../src/features/war/status-mode.js'),'utf8');
+ const jump={dataset:{},setAttribute(k,v){this[k]=v;}},travel={hidden:false},hint={dataset:{kind:'routine'}};
+ let cell,target;
+ const render=new Function('fsSharedPrepCurrent','fsStackJump','fsTravelJump','barHint','setWarBarCell',
+  mode+'\n'+read('war-status-paint')+'\nreturn fsPaintStackEnergy')(
+   ()=>target===undefined?null:{energyTarget:target},jump,travel,hint,(_key,_label,value)=>cell=value);
+ const paint=(native,cached)=>render(energy(native,cached).current,100);
+ paint({current:40,maximum:150},{current:0,maximum:150});
+ assert.equal(jump.hidden,false);assert.equal(jump.textContent,'960 E left');assert.equal(cell,'960 E');
+ assert.match(hint.textContent,/40 \/ 1000 E/);
+ target=750;hint.dataset.kind='alert';hint.textContent='Equipment warning';
+ paint(null,{current:0,maximum:150});
+ assert.equal(jump.textContent,'750 E left');assert.equal(hint.textContent,'Equipment warning');
+ for(const current of [750,1000]){
+  paint({current,maximum:150},null);
+  assert.equal(jump.textContent,'Stacked');assert.equal(jump.dataset.complete,'true');assert.equal(cell,'0 E');
+ }
+ paint(null,null);assert.equal(jump.hidden,true);assert.equal(cell,'\u2014');
+ assert.doesNotMatch(jump['aria-label'],/750|1000|Stacked/);
+ travel.hidden=true;paint({current:40,maximum:150},null);assert.equal(jump.hidden,true);
 });

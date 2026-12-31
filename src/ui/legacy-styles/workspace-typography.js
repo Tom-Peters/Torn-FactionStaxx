@@ -365,6 +365,13 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host:is([data-header-display=compact],[data-header-display=minimal]) .fs-command-strip:has(.fs-command-energy:not([hidden])) .fs-aa-compact:has(.fs-aa-save:not([hidden])):has(.fs-aa-skip:not([hidden])):has(:is(.fs-aa-retal,.fs-aa-targets):not([hidden])) .fs-aa-menu:not([hidden]){margin-left:0;width:100%}
 }
 #factionstaxx-status-host[data-header-display=compact][data-layout-phase=preparing] .fs-top-hint[data-kind=routine]{display:none!important}
+/* Static uses Compact. Keep the countdown and equipment alerts, drop duplicate stack rows. */
+#factionstaxx-status-host .fs-combat-controls>.fs-stack-jump{display:none!important}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase=stacking] .fs-combat-controls>.fs-stack-jump:not([hidden]){
+ display:flex!important;align-items:center;justify-content:center;flex:1 0 70px;color:#ffda91;background:#342b21;border-color:#735634;font-variant-numeric:tabular-nums
+}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase=stacking] .fs-stack-jump[data-complete=true]{color:#a7f3d0;background:#173c35;border-color:#397d68}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase=stacking]:has(.fs-combat-controls:not([hidden]) .fs-travel-jump:not([hidden])) :is(.fs-top-data,.fs-top-hint[data-kind=routine]){display:none!important}
 #factionstaxx-status-host[data-header-display] .fs-command-actions .fs-command-fallback{grid-template-columns:minmax(0,1fr) auto}
 #factionstaxx-status-host[data-header-display] .fs-command-actions .fs-aa-compact .fs-aa-group:has(.fs-aa-save[hidden]){grid-template-columns:minmax(0,1fr) minmax(54px,.45fr);gap:3px}
 #factionstaxx-status-host[data-header-display] .fs-command-actions .fs-aa-compact .fs-aa-group:has(.fs-aa-save[hidden]):has(:is(.fs-aa-skip,.fs-aa-targets,.fs-aa-retal):not([hidden])){grid-template-columns:minmax(0,2.5fr) minmax(42px,.85fr) minmax(48px,1fr)}
