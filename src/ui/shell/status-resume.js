@@ -89,6 +89,8 @@
    fsChainCell.hidden=true;barHost.dataset.chainState='unknown';
    if(typeof fsAttackCommandFallback!=='undefined')fsAttackCommandFallback.hidden=layout?.commands!==true;
   }
+  if(war&&typeof fsShowArrival==='function'&&fsAttackHeaderRoute()&&old.attackChoices?.featureConsent===true&&
+     old.attackChoices.attackDeveloperOptIn===true&&layout?.commands!==false)fsShowArrival();
   fsWarCompetitionPosition.hidden=!(war&&layout?.warCompetition);if(!fsWarCompetitionPosition.hidden)fsWarCompetitionPosition.textContent='Comp \u00b7 --';
   fsCombatControls.hidden=!controls;fsTravelJump.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;fsFFToggle.hidden=true;
   for(const b of fsTrainingJumps)b.hidden=war||!['training','peace','recovery'].includes(phase);

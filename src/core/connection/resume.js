@@ -130,7 +130,7 @@ async function resumeOrRecognize(){
   if(resume.bar&&barEnabled()){barResuming=true;barHost.hidden=false;fsStatusResumeLock(true);fsApplyStatusLayout(resume,old,now);paintStatusBar();mountStatusBar();}
   // Restore server-authorised access before a fresh Torn API check, so a
   // rate-limited Torn response cannot strand an otherwise valid session.
-  drawIdentity();
+  // connect paints the pending identity synchronously before its first await.
   const confirmed=await connect();
   // A stale identity still needs Torn verification. Do not immediately repeat
   // a successful access exchange for the exact same account and session.

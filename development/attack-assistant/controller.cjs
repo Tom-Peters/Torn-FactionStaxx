@@ -40,7 +40,7 @@ function createAttackController(d){
    if(target?.levelKnown===true&&id(target.level)&&target.level<=100&&target.levelAt===target.statusAt&&
       target.activityKnown===true&&id(target.lastActionAt)&&target.lastActionAt<=target.activityAt&&target.activityAt<=s.now){
     const minutes=Math.floor((s.now-target.lastActionAt)/60000);
-    view.preview={level:target.level,age:minutes<1?'<1m':minutes<60?minutes+'m':minutes<1440?Math.floor(minutes/60)+'h':Math.floor(minutes/1440)+'d'};
+    view.preview={...(target.name?{name:target.name}:{}),...(target.lastActionStatus?{lastActionStatus:target.lastActionStatus}:{}),level:target.level,age:minutes<1?'<1m':minutes<60?minutes+'m':minutes<1440?Math.floor(minutes/60)+'h':Math.floor(minutes/1440)+'d'};
    }
   }
   if(commandStrip&&trustedActions&&s.coreOutside&&(s.war?.active===false||war)&&['chain','mug'].includes(view.mode)){

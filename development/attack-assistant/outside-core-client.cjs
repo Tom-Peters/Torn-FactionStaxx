@@ -10,13 +10,19 @@ const unique=(rows,limit)=>Array.isArray(rows)&&rows.length<=limit&&rows.every(r
 const scopeKeys=['actorId','epoch','pageToken','auth','revision','mode','warId'];
 const same=(a,b)=>!!a&&!!b&&scopeKeys.every(k=>a[k]===b[k]);
 const validIds=(ids,actor)=>Array.isArray(ids)&&ids.length>=1&&ids.length<=25&&ids.every(n=>id(n)&&n!==actor)&&new Set(ids).size===ids.length;
+// Optional display fields only. Do not make an extra lookup for a name.
+function opponentDisplay(r){
+ const name=typeof r?.name==='string'&&/^[A-Za-z0-9_ -]{1,24}$/.test(r.name)?r.name.trim():'';
+ const status=r?.lastActionStatus;
+ return {...(name?{name}:{}),...(['Online','Offline','Idle'].includes(status)?{lastActionStatus:status}:{})};
+}
 function projectCoreOutsideResponse(raw,scope,requested){
  const now=scope?.now;
  if(!id(scope?.actorId)||!Number.isSafeInteger(now)||!validIds(requested,scope.actorId)||raw?.actorId!==scope.actorId||!fresh(raw.at,now,15000)||!unique(raw.profiles,requested.length)||!unique(raw.policy,requested.length))return null;
  const ids=new Set(requested),profiles=new Map(),policies=new Map();
  for(const r of raw.profiles){
   if(!ids.has(r.id)||!fresh(r.observedAt,now,15000)||r.observedAt>raw.at||!Number.isSafeInteger(r.level)||r.level<1||r.level>100||!Number.isSafeInteger(r.lastActionAt)||r.lastActionAt<=0||r.lastActionAt>r.observedAt||!['Online','Idle','Offline'].includes(r.lastActionStatus)||!modes(r.modes)||r.modes.includes('chain')&&r.lastActionStatus!=='Offline')return null;
-  profiles.set(r.id,{id:r.id,level:r.level,levelKnown:true,levelAt:r.observedAt,factionId:null,factionKnown:true,factionAt:r.observedAt,activityKnown:true,activityAt:r.observedAt,lastActionAt:r.lastActionAt,lastActionStatus:r.lastActionStatus,status:'ready',statusAt:r.observedAt,location:'Torn',...(r.protectionBasis==='torn-profile-age-civilian'&&r.protectionAt===r.observedAt?{protectionBasis:r.protectionBasis,protectionAt:r.protectionAt}:{}),modes:r.modes.slice()});
+  profiles.set(r.id,{...opponentDisplay(r),id:r.id,level:r.level,levelKnown:true,levelAt:r.observedAt,factionId:null,factionKnown:true,factionAt:r.observedAt,activityKnown:true,activityAt:r.observedAt,lastActionAt:r.lastActionAt,lastActionStatus:r.lastActionStatus,status:'ready',statusAt:r.observedAt,location:'Torn',...(r.protectionBasis==='torn-profile-age-civilian'&&r.protectionAt===r.observedAt?{protectionBasis:r.protectionBasis,protectionAt:r.protectionAt}:{}),modes:r.modes.slice()});
  }
  for(const r of raw.policy){
   const p=profiles.get(r.id);
@@ -404,7 +410,7 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
   seen.add(r.id);const prev=income.get(t)||{total:0,count:0,paid:0,values:[]};
   if(Number.isSafeInteger(prev.total+amount))income.set(t,{total:prev.total+amount,count:prev.count+1,paid:prev.paid+Number(amount>0),values:[...prev.values,amount]});
  }
- const ranked=rows.map(({id:target,level,days,minutes})=>{
+ const ranked=rows.map(({id:target,level,days,minutes,name,lastActionStatus})=>{
   const f=ff.rows.get(target),m=income.get(target);
   const value=Number.isFinite(f?.ff)&&f.ff>=1&&fresh(f.at,now,86400000)&&fresh(f.updatedAt,now,2419200000)&&f.updatedAt<=f.at?f.ff:null;
   const win=outcomes.get(target)?.win===true;
@@ -426,7 +432,7 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
   const payout=repeat?typical:Math.min(average??0,typical??0);
   const score=(history?(win?2:0)+(chance===null?0:(chance-50)/25):0)-
    (value??0)+(mode==='mug'?1/(1+days)+(repeat?2:0)+Math.min(4,Math.log10(1+(payout+Math.min(average??0,500000)*0.5)/1000)):0);
-  return {id:target,level,days,minutes,value,win,average,outside,tier,score,chance,fightsSeen,wins,mugCount,paid,typical,repeat,per25,
+  return {...opponentDisplay({name,lastActionStatus}),id:target,level,days,minutes,value,win,average,outside,tier,score,chance,fightsSeen,wins,mugCount,paid,typical,repeat,per25,
    ...(value!==null?{ffUntil:Math.min(f.at+86400000,f.updatedAt+2419200000)}:{}),
    ...(outcomes.get(target)?.win===false?{loss:true}:{})};
  });
@@ -557,7 +563,7 @@ function createSavedOpponents({results,readContext,request,rankPersonal,queueCac
        stats.total&&(!fresh(stats.oldest,raw.at,86400000)||!fresh(stats.latest,raw.at,86400000)||stats.oldest>stats.latest))throw Error('Invalid totals');
    }
    return {stats,until:Math.min(raw.at+60000,...raw.candidates.map(r=>r.observedAt+86400000)),
-    items:raw.candidates.map(r=>({id:r.id,level:r.level,days:Math.floor((raw.at-r.lastActionAt)/86400000),minutes:Math.floor((raw.at-r.observedAt)/60000)}))};
+    items:raw.candidates.map(r=>({...opponentDisplay(r),id:r.id,level:r.level,days:Math.floor((raw.at-r.lastActionAt)/86400000),minutes:Math.floor((raw.at-r.observedAt)/60000)}))};
  }
  // Extend a filtered preview only. Never replace the first batch on a
  // failed extra read, cache extra pages as page zero, or extend freshness.
@@ -630,7 +636,7 @@ function createSavedOpponents({results,readContext,request,rankPersonal,queueCac
     if(!page&&!cached&&queueCache){
      const {total,recent,oldest,latest}=stats;
      await queueCache(s,live,{actorId:actor,mode,at:raw.at,pool:{page:0,total,recent,oldest,latest},
-      candidates:raw.candidates.map(({id,level,observedAt,lastActionAt})=>({id,level,observedAt,lastActionAt}))});
+      candidates:raw.candidates.map(r=>({...opponentDisplay(r),id:r.id,level:r.level,observedAt:r.observedAt,lastActionAt:r.lastActionAt}))});
      if(!live())return;
     }
    }

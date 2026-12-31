@@ -80,10 +80,11 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   const b=saved.board;
   return b.at<=s.now&&s.now-b.at<60000&&b.observed<=s.now&&s.now-b.observed<90000?b:null;
  }
- async function readPreview(s,live,passive=false){
+ async function readPreview(s,live,passive=false,refresh=false){
+  if(refresh)memory.roster=null;
   const hit=prepared(s);
   if(hit)return hit;
-  const board=await warIO.preview(s,live,passive);
+  const board=await warIO.preview(s,live,passive,refresh);
   if(!live()||!board||board.actorId!==s.actorId||board.warId!==s.warId||board.opponentId!==s.opponentId||
      !Array.isArray(board.rows)||board.rows.length>250)return null;
   const {actorId,auth,connectionEpoch,consentEpoch,pageToken,warId,opponentId,kickoff}=s;

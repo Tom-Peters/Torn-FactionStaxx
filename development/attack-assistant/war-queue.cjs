@@ -244,17 +244,25 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
   const saved=io.read(key);
   if(saved?.war===s.warId&&opened.every(n=>saved.seen.includes(n))&&live(s,token))io.vibrate([85]);
  }
+ let finishedPage=null;
  async function tick(){
   const s=sync();if(!s){hospitalWatch=null;return;}
   if(!s.preview)finish(s);
   if(op||mode!=='war')return;
+  // Refresh once per confirmed finish on the next foreground tick. Keep
+  // the usable backup while the budgeted read runs. Respect retry windows.
+  const info=page();
+  const finished=info.state==='finished'&&id(info.target)?s.pageToken+':'+info.target:null;
+  if(info.state==='active'||info.state==='idle')finishedPage=null;
+  const afterFight=!!finished&&finished!==finishedPage&&!waiting(rosterWait,s.now)&&!error;
+  if(afterFight){finishedPage=finished;nextRead=0;}
   const token=owner,job={};op=job;
   const ok=()=>live(s,token)&&op===job&&mode==='war';
   try{
    if(s.now>=nextRead){
     nextRead=s.now+(s.preview?60000:15000);
     if(s.preview&&!prepare(s.actorId)){error='Check FFScouter';nextRead=s.now+5000;return;}
-    const b=s.preview?await io.preview(s,ok):await send(s,'war-board',{},ok);
+    const b=s.preview?await io.preview(s,ok,false,afterFight):await send(s,'war-board',{},ok);
     if(!ok())return;
     if(!valid(b,sync()))throw Error('Board unavailable');
     if(memory.previous){
@@ -372,6 +380,13 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
    const index=ready.findIndex(t=>t.id===backup.id);
    if(index<0)backup=null;
    else if(index>0)ready.unshift(...ready.splice(index,1));
+  }
+  if(safe&&!active&&ready.length&&io.departure){
+   // The current page and temporary rotation are gone after navigation.
+   // Reproject only the inert name. The next document decides eligibility.
+   const following=s.preview&&(id(info.target)||cursor)?
+    rankWar(board.rows,f.rows,scoped,config,new Set([ready[0].id])).ready[0]:ready[1];
+   io.departure(s,ready[0],following);
   }
   if(active&&id(info.target)&&ready.length)backup={fight:info.target,id:ready[0].id};
   if(s.preview){

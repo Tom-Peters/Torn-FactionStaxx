@@ -154,13 +154,15 @@ function fsAttackRecheckPhase(s){
 }
 var fsAttackResumeChecked=false,fsAttackResumePending=null,fsAttackResumeGeneration=0,fsAttackOffline=false;
 function fsAttackSuspendNavigationAccess(){
- fsAttackPhaseRetryEpoch=null;fsAttackResumeChecked=false;fsAttackResumePending=null;fsAttackResumeGeneration++;
+ fsArrivalName=null;fsAttackPhaseRetryEpoch=null;fsAttackResumeChecked=false;fsAttackResumePending=null;fsAttackResumeGeneration++;
 }
 // Same-tab scheduled War only. This signed record never supplies admission,
 // the match, a board or a lease. The normal preference GET still runs.
 var fsWarPrefsEpoch=0;
 function fsForgetWarPrefs(){
  fsWarPrefsEpoch++;
+ fsArrivalName=null;fsDeparture=null;
+ try{sessionStorage.removeItem('fs-aa-arrival-v1');}catch{}
  try{sessionStorage.removeItem('fs-aa-prewar-prefs-v1');}catch{}
 }
 async function fsLoadNavigationPrefs(runtime,current){
@@ -196,7 +198,79 @@ async function fsLoadNavigationPrefs(runtime,current){
  }
  if(loaded||restored)await runtime.tick();
 }
-async function fsAttackResumeNavigationAccess(){
+// Pre-sign a short display hint while the ranked list is visible. No lease,
+// capability, key or FF data is persisted. A tap never waits for signing.
+var fsArrivalName=null,fsDeparture=null;
+function fsWarDeparture(s,first,second){
+ try{
+  if(!first||!identityKeyProof||!fsAttackGrantMatches(verified?.attackAssistantPilot,s.actorId))return;
+  const w=verified.war,at=Date.now(),slot='fs-aa-arrival-v1';
+  const data={dest:first.id,name:second?.name||'',access:accessSignature(verified),
+   audience:verified.attackAssistantPilot.audience,war:w.warId,opponent:w.opponentId,start:w.startAt,phase:w.phase};
+  const raw=JSON.stringify(data),key=PDA_KEY,auth=session.token;
+  if(fsDeparture?.raw===raw&&at>=fsDeparture.at&&at-fsDeparture.at<10000)return;
+  const pending=fsDeparture={raw,at};
+  void fsAttackTabTag(key,[slot,faction,s.actorId,auth,session.expires,at,data]).then(tag=>{
+   if(fsDeparture===pending&&!document.hidden&&session?.token===auth&&key===PDA_KEY&&
+      fsAttackTransportOwner()?.approvedPlayer()===s.actorId)
+    sessionStorage.setItem(slot,JSON.stringify({at,data,tag}));
+  }).catch(()=>{});
+ }catch{}
+}
+// One uncached GET can verify both the shell and a returning War member.
+// The signed prior context can only start a private dispatch ticket. Nothing
+// is admitted until the real response and the restored account both agree.
+async function fsAttackArrival(old,attempt){
+ try{
+  const route=fsAttackHeaderRoute(),slot='fs-aa-arrival-v1',id=old.id,key=PDA_KEY;
+  if(!route||!identityKeyProof||!Number.isFinite(identityCheckedAt)||identityCheckedAt>Date.now()||
+     Date.now()-identityCheckedAt>=300000||fsAttackTransportOwner()||!validApiKey(key))return null;
+  const params=new URLSearchParams(location.search),raw=sessionStorage.getItem(slot);
+  if(!raw||raw.length>2048||params.getAll('user2ID').length!==1)return null;
+  const {at,data,tag}=JSON.parse(raw),epoch=fsWarPrefsEpoch,generation=fsAttackResumeGeneration;
+  const choices=old.attackChoices,permissions=JSON.parse(choices.permissions);
+  const enabled=c=>c?.featureConsent===true&&c.attackDeveloperOptIn===true;
+  const current=()=>!document.hidden&&!fsAttackOffline&&attempt===connectionEpoch&&session===old&&identity?.id===id&&
+   identity.member===true&&consentFor(id)&&enabled(fsAttackDeviceChoices(id))&&fsAttackHeaderRoute()===route&&
+   epoch===fsWarPrefsEpoch&&PDA_KEY===key&&Date.now()>=at&&Date.now()-at<30000&&old.expires>Date.now()&&
+   (data.phase==='war'||data.phase==='preparation'&&data.start>Date.now());
+  if(!enabled(choices)||!Number.isSafeInteger(at)||!validId(data.dest)||String(data.dest)!==params.get('user2ID')||
+     !validId(data.war)||!validId(data.opponent)||!current()||
+     tag!==await fsAttackTabTag(key,[slot,faction,id,old.token,old.expires,at,data])||!current()||
+     JSON.stringify(JSON.parse(data.access)[2])!==choices.permissions)return null;
+  let ticket,me,initial=null;
+  const gate=fsCreateAttackTransportLifecycle({readState:()=>initial||fsAttackReadAdmissionState(),
+   setTimer:(fn,ms)=>setTimeout(fn,ms),clearTimer:h=>clearTimeout(h),onChange:fsAttackQueueSettingsRefresh});
+  if(data.name&&!/^#\d+$/.test(data.name)){
+   fsArrivalName={name:data.name,route,at,war:data.war,opponent:data.opponent,start:data.start};
+   if(barResuming)fsShowArrival();
+  }
+  return {
+   async read(){
+    me=await v3Request('me','GET',old.token,null,()=>{
+     if(current()&&generation===fsAttackResumeGeneration){
+      initial={identity,session:old,connectionEpoch:attempt,connectionConsent:consentFor(id),
+       verified:{id,permissions},featureConsent:choices.featureConsent,attackDeveloperOptIn:choices.attackDeveloperOptIn,consentEpoch:0};
+      try{ticket=gate.beginDispatch('me','GET',old.token);}finally{initial=null;}
+     }
+     return true;
+    });
+    return me;
+   },
+   confirm(){
+    const w=me?.war;
+    if(!ticket||!current()||generation+1!==fsAttackResumeGeneration||me!==verified||fsAttackTransportOwner()||
+       accessSignature(me)!==data.access||me.attackAssistantPilot?.audience!==data.audience||
+       w?.phase!==data.phase||w.warId!==data.war||w.opponentId!==data.opponent||w.startAt!==data.start||
+       !gate.completeDispatch(ticket,me)){fsArrivalName=null;return null;}
+    fsAttackTransportInstance=gate;
+    ticket=null;
+    return me;
+   }
+  };
+ }catch{return null;}
+}
+async function fsAttackResumeNavigationAccess(arrival=null){
  if(fsAttackOffline||fsAttackResumeChecked||document.hidden||!statusBarAllowed()||connecting)return;
  fsAttackResumeChecked=true;
  const saved=readSession(sessionCache);
@@ -230,7 +304,7 @@ async function fsAttackResumeNavigationAccess(){
  try{
   const owner=fsAttackTransportOwner();
   if(owner&&await owner.whenSettled()!==true||!current())return;
-  const me=await v3Request('me','GET',auth,null,current);
+  const me=arrival?.confirm()||await v3Request('me','GET',auth,null,current);
   // Restore only a previously opted-in session. Open Settings owns its own read.
   if(!current()||!fsAttackConfirmPhase(me,id)||fsAttackAdvertisedSettings())return;
   const runtime=fsAttackRuntimeOwner();
@@ -238,7 +312,7 @@ async function fsAttackResumeNavigationAccess(){
   // wait for the next one-second shell pulse or reuse a previous admission.
   if(runtime)await fsLoadNavigationPrefs(runtime,current);
  }catch{}finally{
-  if(fsAttackResumePending===generation)fsAttackResumePending=null;
+  if(fsAttackResumePending===generation){fsAttackResumePending=null;fsArrivalName=null;}
   fsAttackQueueSettingsRefresh();
  }
 }
