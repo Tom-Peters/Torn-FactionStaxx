@@ -426,3 +426,42 @@ test('Matched links recheck freshness, FF access, fight safety and fixture befor
   change(ctx);assert.equal(ctx.visit(2),false,String(change));assert.deepEqual(ctx.calls,[]);
  }
 });
+
+test('A prepared War opponent survives a reorder across finish but is never automatic',async()=>{
+ const {q,screen,read,rows,calls}=fixture();await q.tick();
+ Object.assign(screen,{target:7,ordinary:false,state:'active'});
+ assert.equal(read().prepared.id,2);
+ rows[0].online=false;rows[1].online=true;
+ assert.equal(read().prepared.id,2);assert(!q.open(1,2,[],21));
+ assert.deepEqual(calls,['war-board']);
+ screen.state='finished';assert.equal(read().target.id,2);
+ assert.deepEqual(calls,['war-board']);
+ rows.shift();assert.equal(read().target.id,3);assert(!q.open(1,2,[],21));
+ assert.deepEqual(calls,['war-board']);
+});
+test('Skip and hospital status cause a new backup during combat and no early reservation',async()=>{
+ const {q,s,screen,read,rows,calls}=fixture();await q.tick();
+ Object.assign(screen,{target:7,ordinary:false,state:'active'});
+ const first=read().prepared.id;
+ const skips=[{mode:'war',actorId:1,targetId:first,until:s.now+900000}];
+ const second=q.view(1,skips).prepared.id;
+ assert.notEqual(second,first);
+ rows.find(r=>r.id===second).until=s.now+5000;
+ const third=q.view(1,skips).prepared.id;
+ assert(![first,second,7].includes(third));
+ screen.state='finished';assert.equal(q.view(1,skips).target.id,third);
+ assert.deepEqual(calls,['war-board']);
+});
+test('Matched queue beyond the first three includes estimates and rechecks the exact displayed position',async()=>{
+ const {rows,f,q,s,read,visit,calls}=await matchedQueue();
+ for(let id=8;id<=30;id++){
+  rows.push({id,online:false,name:'Member '+id,hits:0,wins:4,losses:0,until:0});
+  f.rows.set(id,{ff:1.1,at:s.now,updatedAt:s.now});
+ }
+ const all=read().ready,slot=all.findIndex((t,i)=>i>3&&t.id>=8);
+ const row=all[slot];assert.equal(row.estimate.chance,83);
+ assert.equal(visit(row.id,slot-1),false);assert.equal(visit(row.id,250),false);
+ assert.equal(visit(row.id,slot),true);assert.deepEqual(calls,['page '+row.id]);
+ Object.assign(s,{now:s.now+2000});
+ assert(!q.visitMatched(1,row.id,[{mode:'war',actorId:1,targetId:row.id,until:s.now+5000}],21,91,s.kickoff,slot));
+});

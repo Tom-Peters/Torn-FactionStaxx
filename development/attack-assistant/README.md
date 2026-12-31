@@ -490,3 +490,13 @@ This revision supersedes the pre-kickoff navigation restriction from v0.8.83. Wi
 - The compact browser test intercepts all navigation offline. It covers both pre-war controls, synthetic clicks, cooldowns, mode changes, live War, Chain and Mug. Queue tests cover single-target navigation, wrong rows, expiry and kickoff. Physical PDA acceptance remains separate.
 
 Refs #99 and #156. No backend, schema or URL change. Rollback uses the v0.8.85 tree from 1447ffb36540faf84c3442b12446dc400e5a3e9f via the existing release path.
+
+## v0.8.87 — Queue controls and fight continuity
+
+- **Skip** beside the primary action uses the existing per-mode exclusion and configured skip duration (15 minutes by default). It is available for eligible matched and live War targets and ready Chain and Mug queues. It never navigates or creates a reservation.
+- In War, **Previous** and **More** page through all eligible opponents in groups of three. Browsing leaves the current pick unchanged. The matched roster's manual Open buttons check the exact position again before navigating. Live War retains its existing claim path.
+- Personal win estimates strictly above 80% get a green highlight. The number and sample requirements remain visible. All pages use the existing in-memory results.
+- During a fight, retain the next eligible ID through completion and check it against the current ranking on every refresh. Replace unavailable or skipped backups. Preparation never triggers navigation, a claim or another fight.
+- Checks include filtered multi-page browsing, later-page navigation and slot changes, the 80% boundary, skips, hospital changes, fight completion, Chain and Mug. Fixtures use simulated services. No physical PDA acceptance is implied.
+
+Refs #99 and #156. Same update URL and backend. Rollback uses v0.8.86 at c9a2a9b8b72da9e2b17d021c3e24e239182f4c7d via the standard release path.
