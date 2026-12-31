@@ -71,3 +71,9 @@ Run `node development/repair-verified-browser-check.cjs /path/to/previous.user.j
 The local Settings comparison reports the synchronous click duration and remaining time to the animation frame and layout check. Cold Gym samples record the first visible DOM reading alongside the frame time. These measurements help explain variance without changing the limits.
 
 The verified browser check also compares ordered stylesheet content against the normalised readable build, then simulates an upgrade and rollback using the same browser storage. It checks for a single workspace and status bar, preserved local header and training settings, unchanged consent, permission-filtered pins and no new writes to the server. Install the compact builder dependencies first. Each timing scenario still uses its own clean context.
+
+### v0.8.95 stacking display
+
+Compact and Static show the remaining energy immediately before Travel while stacking. The shortcut opens the existing energy tile's destination. It disappears when the reading is unavailable or Travel is hidden. Full keeps the breakdown and Minimal keeps its existing controls. Equipment alerts remain visible. The command strip and stack use one permission-checked sample, preferring the visible Torn reading over a recent account-scoped reading. No new polling or storage.
+
+Run `node --test tests/header-combat-toolbar.test.cjs` and `node development/war-queue-browser-check.cjs` with Playwright. For rollback use the v0.8.94 tree at 0f0617aeb8cf9821f63c2c7d94522cf34920a8cc through the normal release process. Refs #107 and #156.

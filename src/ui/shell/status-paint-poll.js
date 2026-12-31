@@ -91,7 +91,7 @@ async function pollStatusBar(){
 function fsCommandEnergyView(native,cached){
  const valid=b=>Number.isSafeInteger(b?.current)&&b.current>=0&&Number.isSafeInteger(b?.maximum)&&b.maximum>0;
  const b=valid(native)?native:valid(cached)?cached:null;
- return {attacks:b?Math.floor(b.current/25):null,text:b?b.current+'/'+b.maximum:'\u2014',tone:b?(b.current<25?'danger':'good'):'unknown',source:b===null?'Unavailable':b===native?'Visible Torn energy':'Recent Torn reading'};
+ return {current:b?.current??null,attacks:b?Math.floor(b.current/25):null,text:b?b.current+'/'+b.maximum:'\u2014',tone:b?(b.current<25?'danger':'good'):'unknown',source:b===null?'Unavailable':b===native?'Visible Torn energy':'Recent Torn reading'};
 }
 function fsNextAttackWait(sample,native,now){
  const e=sample?.energy,r=sample?.energyRegen,at=sample?.energyAt??sample?.at;
@@ -119,6 +119,9 @@ function fsPaintCommandTelemetry(now){
  const native=personal?fsReadNativeEnergy(document):null;
  if(ticket&&native)fsAttackRecordNativeEvidence('energy',ticket,{at:Date.now(),source:'native-energy',value:native});
  const energy=fsCommandEnergyView(native,cache?.at<=now?cache.energy:null);
+ // Repaint on early resource delivery too, using exactly the same energy sample.
+ if(barHost.dataset.layoutPhase==='stacking')fsPaintStackEnergy(energy.current,now);
+ else fsStackJump.hidden=true;
  fsPersonalEnergyValue.textContent=energy.text;
  fsPersonalEnergyValue.dataset.tone=energy.tone;
  const hits=energy.attacks;

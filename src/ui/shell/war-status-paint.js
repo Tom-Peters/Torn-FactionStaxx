@@ -1,5 +1,5 @@
 function paintWarBar(mode,now){
- const w=verified.war,stack=warStackSummary(freshWarResources(now),now);
+ const w=verified.war;
  const advice=mode==='war'?fsSharedWarDecision(currentWarAdvice(now),fsWarEnergy(now),now):null;
  barText.textContent=(mode==='war'?fsHeaderOperatingMode(mode)+' | '+adviceLabel(advice.order):mode==='preparing'?'Preparing':'Stacking');barText.style.color=advice?adviceColor(advice.order):phaseColor(mode==='preparing'?'preparation':mode);
  barPlan.textContent=mode==='war'?'Ranked war #'+w.warId:'Starts in '+warTime(w.startAt,now);barPlan.style.color=barText.style.color;
@@ -12,7 +12,7 @@ function paintWarBar(mode,now){
   Number.isFinite(cachedAt)?(cachedAt>now?'~'+warTime(cachedAt,now):'Check'):'Unknown';
  setWarBarCell('drug',mode==='war'?'Drug':'Drug cooldown',drugText,mode==='preparing');
  barValues.drug.title=Number.isFinite(cachedAt)?'Last known cooldown; verify in Torn':'Drug cooldown';
- setWarBarCell('objectives','Energy remaining',stack.remaining===null?'\u2014':stack.remaining+' E',mode!=='stacking');
+ if(mode!=='stacking')setWarBarCell('objectives','Energy remaining','\u2014',true);
  fsChainCell.hidden=mode!=='war';fsFinishCell.hidden=mode!=='war';
  const intel=mode==='war'?currentWarAdvice(now):null;
  if(mode==='war'){
@@ -32,8 +32,20 @@ function paintWarBar(mode,now){
  }
  const prep=fsWarPrepBarState?.warId===verified?.war?.warId?fsWarPrepBarState:null;
  barHint.dataset.kind=prep?.frying&&prep.state!=='ready'||mode==='war'?'alert':'routine';
- barHint.textContent=prep?.frying&&prep.state!=='ready'?'FRYING PAN: '+prep.message:mode==='preparing'?'Check medical supplies and equipment':mode==='stacking'?(stack.energy===null?'Energy unknown':stack.energy+' / '+(fsSharedPrepCurrent()?.energyTarget??1000)+' E \u00b7 '+(stack.remaining?'Preserve energy':'Stack complete')):advice.reason;
+ barHint.textContent=prep?.frying&&prep.state!=='ready'?'FRYING PAN: '+prep.message:mode==='preparing'?'Check medical supplies and equipment':mode==='stacking'?'':advice.reason;
  if(mode==='war'){const cue=fsChainTacticalCue(fsChainSnapshot(now),advice.order,advice.next);barPlan.title=barPlan.textContent;if(cue){barHint.textContent=cue.short+' | '+(advice.order==='attack'&&advice.next?'Coordinate chain hit':advice.reason);barPlan.title=barPlan.textContent+' | '+cue.text;}}
  bar.style.borderBottomColor=barText.style.color;barText.title=mode==='war'?advice.reason:'';barHint.title=barHint.textContent;
  fsPaintLiveWarStrip(now);
+}
+
+function fsPaintStackEnergy(current,now){
+ const {energy,remaining}=warStackSummary({energy:{current}},now);
+ const detail=energy===null?'Energy unknown':energy+' / '+(fsSharedPrepCurrent()?.energyTarget??1000)+' E \u00b7 '+(remaining?'Preserve energy':'Stack complete');
+ setWarBarCell('objectives','Energy remaining',remaining===null?'\u2014':remaining+' E');
+ if(barHint.dataset.kind==='routine')barHint.title=barHint.textContent=detail;
+ fsStackJump.hidden=remaining===null||fsTravelJump.hidden;
+ fsStackJump.textContent=remaining===null?'Stack \u2014':remaining===0?'Stacked':remaining+' E left';
+ fsStackJump.dataset.complete=String(remaining===0);
+ fsStackJump.title=detail;
+ fsStackJump.setAttribute('aria-label',fsStackJump.textContent+' \u00b7 '+detail);
 }

@@ -49,6 +49,7 @@
   const mode=fsStatusLayoutMode(resume,now),phase=resume.phase||'unknown',war=['preparing','stacking','war'].includes(mode),layout=fsStatusLayout;
   fsStatusLayoutPhase(mode,phase);
   const controls=layout?.controls!==false;
+  fsStackJump.hidden=true;
   const headerPrefs=fsPageHeaderPrefs(fsReadLocalHeaderDisplay(resume.id),resume.id);barHost.dataset.headerDisplay=headerPrefs.mode;fsHeaderStyleSelect.value=fsHeaderStyleChoice(headerPrefs);barHost.dataset.currentGym=String(location.pathname==='/gym.php');
   if(mode==='war'){
    const cached=fsPaintNavResume(now);
