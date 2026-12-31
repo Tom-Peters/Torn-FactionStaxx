@@ -592,7 +592,7 @@ test('FF fallback needs five recent outcomes across three comparable players and
  assert.equal(r.policy(12,now).similar(40,1.5,rows),null);
 });
 
-test('Fastest uses fresh estimated totals inside FF bands and yields to the urgent Chain timer',async()=>{
+test('Urgent Chain uses Fastest inside FF bands and restores the saved priority',async()=>{
  const {s,mine}=member(11,'chain');
  Object.assign(s,{auth:'x'.repeat(64),pageToken:'p',revision:1,foreground:true,enabled:true,authorizationAt:now});
  s.preferences.modes.chain.queueSize=5;
@@ -609,9 +609,30 @@ test('Fastest uses fresh estimated totals inside FF bands and yields to the urge
  assert.equal(store.get('fs-aa-order-11-chain'),'Fastest');
  const ids=urgent=>list.queue(11,'chain',[],null,null,urgent).map(r=>r.id);
  assert.deepEqual(ids(false),[32,31,33]);
- assert.deepEqual(ids(true),[31,32,33]);
- assert.equal(list.priority(11,'chain'),'Fastest');
+ assert.equal(list.priority(11,'chain',true),'Easy wins');
+ assert.deepEqual(ids(false),[31,32,33]);
+ assert.deepEqual(ids(true),[32,31,33]);
+ assert.equal(list.priority(11,'chain'),'Easy wins');
+ assert.deepEqual(ids(false),[31,32,33]);
  s.preferences.outsideTargets.blacklist='32';assert.deepEqual(ids(false),[31,33]);
  mine.rows.get(31).updatedAt=now-29*86400000;assert.deepEqual(ids(false),[33]);
  assert.deepEqual(calls,['queue']);
+});
+
+test('three direct wins mark an easy matchup on the same device until a setback, expiry or FF increase',()=>{
+ const {make,data,storage}=personal(),r=make(),day=86400000;
+ const a=fight(301,31,'Attacked',3000),b=fight(302,31,'Mugged',2000),c=fight(303,31,'Hospitalized',1000);
+ r.accept(data(a,b,b));
+ assert.equal(r.policy(11,now).regular(31,1.2),false);
+ r.accept(data(c,b,a));
+ storage.delete('truefs-aa-results-v1-11');
+ const restored=make();
+ assert.equal(restored.policy(11,now).regular(31,1.5),true);
+ assert.equal(restored.policy(11,now).regular(31,1.51),false);
+ assert.equal(restored.policy(11,now).regular(31,null),false);
+ assert.equal(restored.policy(12,now).regular(31,1.4),false);
+ assert.equal(restored.policy(11,now+30*day).regular(31,1.4),false);
+ restored.accept(data(fight(304,31,'Stalemate',10)),true);
+ assert.equal(restored.policy(11,now).regular(31,1.2),false);
+ assert.doesNotMatch(JSON.stringify(storage.get('falsefs-aa-results-v1-11-recent')),/fight|Mugged|303|Hospitalized/i);
 });

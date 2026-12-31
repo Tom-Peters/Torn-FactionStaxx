@@ -81,6 +81,12 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   const pct=war?t?.estimate?.chance:t?.fightsSeen>=3?t.chance:null;
   return Number.isSafeInteger(pct)&&pct>0&&pct<100?pct:null;
  }
+ function strengthWarning(t,own){
+  if(!t)return '';
+  if(Number.isFinite(own)&&own>0&&Number.isFinite(t.total)&&t.total>0)
+   return t.total>=2*own?'Estimated stats at least twice yours':'';
+  return (t.ff??t.value)>=2.5?'High Fair Fight rating':'';
+ }
  function difficulty(element,pct){
   element.dataset.strongWin=String(pct>80);
   element.dataset.difficulty=pct===null?'unknown':pct>80?'easy':pct>=50?'even':'hard';
@@ -100,7 +106,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   lineup.hidden=!commandStrip||!rows.length;
   const matched=war&&v.warInfo?.preview;
   cycle.hidden=!matched||list.length<2;
-  available.textContent=v.urgent?'Under '+v.timer+'s · Easy wins':v.count+' '+(war?'eligible':'queued');
+  available.textContent=v.urgent?'Under '+v.timer+'s · Fastest':v.count+' '+(war?'eligible':'queued');
   for(const [i,place] of places.entries()){
    const {row,person,status,ff,note,forecast,chance,respect}=place,t=rows[i];
    place.rank.textContent=String(firstRow+i+1);
@@ -111,7 +117,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    const e=war&&t?.estimate;
    const pct=probability(t,war);
    difficulty(row,pct);
-   place.stats.textContent=[t?.beaten?'✓ Beaten before':'',battleStats(t?.total)].filter(Boolean).join(' · ');
+   const warn=strengthWarning(t,v.myStats);
+   place.stats.textContent=[warn?'⚠ '+warn:'',t?.regular?'✓✓ Repeat wins':t?.beaten?'✓ Beaten before':'',battleStats(t?.total)].filter(Boolean).join(' · ');
    row.dataset.beaten=String(t?.beaten===true);
    place.stats.hidden=!place.stats.textContent;
    forecast.hidden=!e&&pct===null&&place.stats.hidden;
@@ -201,7 +208,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const queueTitle=node('span','',queueHead),queueStat=node('span','fs-aa-ready-count',queueHead);
  const queueReason=node('div','fs-aa-queue-reason',queueDetails);
  const queueCounts=node('div','fs-aa-coverage',queueDetails);
- const timerOption=button(menu,'fs-aa-menu-action fs-aa-chain-threshold','Easy wins timer');
+ const timerOption=button(menu,'fs-aa-menu-action fs-aa-chain-threshold','Fastest timer');
  timerOption.hidden=true;
  timerOption.addEventListener('click',e=>{
   if(!trusted(e)||destroyed||!opened||root.hidden||timerOption.hidden||current?.view?.mode!=='chain')return;
@@ -290,7 +297,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    earnings.textContent=summary?.proceeds?'History loaded':'Rank by my history';
    earnings.disabled=!!summary?.proceeds;
   }
-  timerOption.textContent=v.timer?'Easy wins below '+v.timer+'s':'Timer override off';
+  timerOption.textContent=v.timer?'Fastest below '+v.timer+'s':'Timer override off';
   timerOption.setAttribute('aria-label',timerOption.textContent);
   queueDetails.hidden=!summary||!v.queueSort;
   if(queueDetails.hidden)return;
@@ -305,7 +312,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    return;
   }
   if(chain){
-   queueReason.textContent=(v.urgent?'Lowest FF':v.queueSort==='Fastest'?'Fastest · Low stats within 0.25 FF bands':v.queueSort)+' · '+t.days+'d inactive · Minimum '+summary.inactive+'d';
+   queueReason.textContent=(v.urgent?'Fastest':v.queueSort==='Fastest'?'Fastest · Low stats within 0.25 FF bands':v.queueSort)+' · '+t.days+'d inactive · Minimum '+summary.inactive+'d';
   }else{
    const paid=t.mugCount?t.paid+'/'+t.mugCount+' paid':'No payout history';
    const estimate=Number.isFinite(t.per25)?'Est. $'+t.per25.toLocaleString('en-US')+' / 25E':'Too few samples';
@@ -669,7 +676,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   root.setAttribute('data-war',w?.preview?'preview':w?'active':'none');
   if(commandStrip)renderStars(view,actorId);
-  if(view.queued&&view.urgent){label.textContent=view.canOpen?'Easy win':label.textContent;preview.textContent+=' · Under '+view.timer+'s · Lowest FF';}
+  if(view.queued&&view.urgent){label.textContent=view.canOpen?'Fastest':label.textContent;preview.textContent+=' · Under '+view.timer+'s · Fastest';}
   if(view.queued&&view.mode==='mug'&&Number.isFinite(view.per25))preview.textContent+=' · Est. $'+view.per25.toLocaleString('en-US')+' / 25E';
   sortOutside.hidden=!view.queueSort;
   sortOutside.textContent=view.queueSort?'Priority · '+view.queueSort:'';
@@ -819,9 +826,16 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   const shown=inWar?(w.previous||w.contested?null:w.prepared||t):validNext&&!view.openStatus?outsidePick:null;
   if(pick){
    const total=battleStats(shown?.total);
-   pick.textContent=total?total.replace('Est. stats ','~')+' BS'+(shown.beaten?' ✓':''):shown?.beaten?'✓ Won':'';
+   const warning=strengthWarning(shown,view.myStats),respect=inWar?shown?.estimate?.respect:null;
+   const earned=Number.isFinite(respect)&&respect>=0?'~'+Number(respect.toFixed(2))+'R':'';
+   const wins=shown?.regular?'✓✓':shown?.beaten?'✓':'';
+   const compact=earned||warning;
+   const amount=total?total.replace('Est. stats ','~')+(compact||shown.regular?'':' BS'):'';
+   pick.textContent=[warning?'⚠':'',amount,earned,wins].filter(Boolean).join(' ');
    pick.hidden=!pick.textContent;
-   pick.title=[total,shown?.beaten?'Previously beaten':''].filter(Boolean).join(' · ');
+   next.dataset.stronger=String(!!warning);
+   pick.title=[warning,total,earned?'Estimated respect per attack '+respect.toFixed(2):'',
+    shown?.regular?'Three consecutive wins, low FF now':shown?.beaten?'Previously beaten':''].filter(Boolean).join(' · ');
    next.dataset.beaten=String(shown?.beaten===true);
   }
   // Only a positively observed active fight collapses actions. Keep the

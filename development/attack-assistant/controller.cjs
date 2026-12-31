@@ -65,13 +65,14 @@ function createAttackController(d){
    }
   }
   if(commandStrip&&trustedActions&&savedOpponents?.results&&['war','chain','mug'].includes(view.mode)){
+   view.myStats=savedOpponents.myStats?.(s.actor.id,s.now);
    const {hours,days,cooling,previous,matchup}=savedOpponents.results.policy(s.actor.id,s.now);
    // A fast queue can precede history ranking. Use existing personal results
    // for the display only, without changing ordering or issuing a read.
    if(view.mode!=='war'&&view.lineup?.length){
     view.lineup=view.lineup.map(r=>{
      const sample=matchup?.(r.id);
-     const row={...r,beaten:r.win===true||r.wins>0||sample?.wins>0};
+     const row={...r,beaten:r.regular||r.win===true||r.wins>0||sample?.wins>0};
      if(Number.isFinite(row.chance))return row;
      if(!sample||sample.wins+sample.losses<3){
       const peer=row.similar;

@@ -198,10 +198,19 @@ function createPersonalResults({io,readPersonalLog,current,refresh}){
   if(recent?.actor===actor&&fresh(recent.at,now,30*day)&&Array.isArray(recent.hints)){
    for(const h of recent.hints.slice(0,100)){
     if(id(h?.target)&&h.target!==actor)c.hints.set(h.target,{target:h.target,
-     loss:fresh(h.loss,now,30*day)?h.loss:0,mug:fresh(h.mug,now,2*day)?h.mug:0});
+     regular:fresh(h.regular,now,30*day)?h.regular:0,loss:fresh(h.loss,now,30*day)?h.loss:0,mug:fresh(h.mug,now,2*day)?h.mug:0});
    }
   }
   c.samples=samples(c.rows);
+  // Existing tab history can already contain a run before the first refresh.
+  for(const [target,m] of c.samples){
+   if(m.wins<3||m.losses||!fresh(m.oldest,now,30*day))continue;
+   const matches=c.rows.filter(r=>r.target===target);
+   if(matches.some(r=>!/^(Attacked|Mugged|Hospitali[sz]ed)$/i.test(r.result))||
+      new Set(matches.map(r=>r.fight)).size<3)continue;
+   const h=c.hints.get(target)||{target,mug:0,loss:0};
+   h.regular=Math.max(h.regular||0,m.oldest);c.hints.set(target,h);
+  }
   return cache=c;
  }
  function accept(data,incremental=false){
@@ -221,9 +230,23 @@ function createPersonalResults({io,readPersonalLog,current,refresh}){
   }
   if(incremental)for(const r of c.rows)if(!seen.has(r.fight)&&fresh(r.at,s.now,90*day))seen.set(r.fight,r);
   const rows=[...seen.values()].filter(Boolean).sort((a,b)=>b.at-a.at||b.fight-a.fight);
-  const latest=new Set();
+  const latest=new Set(),runs=new Map();
   for(const r of rows){
    const h=c.hints.get(r.target)||{target:r.target,mug:0,loss:0};
+   // Keep only the oldest timestamp of three consecutive direct wins.
+   // A defeat, timeout, escape or stalemate breaks the streak. Ignore assists.
+   if(!/^Assist(ed)?$/i.test(r.result)&&fresh(r.at,s.now,30*day)){
+    const n=runs.get(r.target)??0;
+    if(n>=0&&n<3){
+     if(/^(Attacked|Mugged|Hospitali[sz]ed)$/i.test(r.result)){
+      runs.set(r.target,n+1);
+      if(n===2)h.regular=r.at;
+     }else{
+      runs.set(r.target,-1);
+      if(!h.regular||r.at>=h.regular)h.regular=0;
+     }
+    }
+   }
    if(/^Mugged$/i.test(r.result))h.mug=Math.max(h.mug,r.at);
    if(!latest.has(r.target)&&/^(Lost|Attacked|Mugged|Hospitali[sz]ed)$/i.test(r.result)){
     if(r.at>=h.loss)h.loss=/^Lost$/i.test(r.result)?r.at:0;
@@ -231,8 +254,8 @@ function createPersonalResults({io,readPersonalLog,current,refresh}){
    }
    c.hints.set(r.target,h);
   }
-  const hints=[...c.hints.values()].filter(h=>fresh(h.mug,s.now,2*day)||fresh(h.loss,s.now,30*day))
-   .sort((a,b)=>Math.max(b.mug,b.loss)-Math.max(a.mug,a.loss)).slice(0,100);
+  const hints=[...c.hints.values()].filter(h=>fresh(h.mug,s.now,2*day)||fresh(h.loss,s.now,30*day)||fresh(h.regular,s.now,30*day))
+   .sort((a,b)=>Math.max(b.mug,b.loss,b.regular||0)-Math.max(a.mug,a.loss,a.regular||0)).slice(0,100);
   c.hints=new Map(hints.map(h=>[h.target,h]));
   c.samples=samples(rows);
   c.rows=rows.slice(0,10).map(({fight,target,at,result})=>({fight,target,at,result}));c.checked=data.at;
@@ -270,6 +293,10 @@ function createPersonalResults({io,readPersonalLog,current,refresh}){
    remaining:target=>{
     const at=c.hints.get(target)?.mug,span=c.hours*3600000;
     return active(at,span)?at+span-now:0;
+   },
+   regular:(target,ff)=>{
+    const h=c.hints.get(target);
+    return Number.isFinite(ff)&&ff>=1&&ff<=1.5&&active(h?.regular,30*day)&&!active(h?.loss,30*day);
    },
    cooling:target=>active(c.hints.get(target)?.mug,c.hours*3600000),
    lost:target=>active(c.hints.get(target)?.loss,c.days*day),
@@ -716,7 +743,7 @@ function createSavedOpponents({results,readContext,request,rankPersonal,queueCac
   }).map(r=>{
    const f=latest?.get?.(r.id);
    const row=f&&f.ff!==r.value?{...r,value:f.ff,score:r.score+r.value-f.ff}:r;
-   return {...row,total:Number.isFinite(f?.total)&&f.total>0?f.total:null};
+   return {...row,regular:tips?.regular?.(r.id,row.value)===true,total:Number.isFinite(f?.total)&&f.total>0?f.total:null};
   });
   if(warning){
    if(!fresh(warning.at,s.now,7999)||blocked.has(warning.id)||eligible.some(r=>r.id===warning.id))warning=null;
@@ -725,7 +752,7 @@ function createSavedOpponents({results,readContext,request,rankPersonal,queueCac
   stats.eligible=eligible.length;stats.excluded=stats.reviewed-eligible.length-stats.missing;
   diagnostics=stats;
   const rush=urgent===true&&mode==='chain';
-  const sort=rush?'Easy wins':priority(actor,mode);
+  const sort=rush?'Fastest':priority(actor,mode);
   if(sort==='Favourites'){
    const marked=new Set(stars(actor,mode));
    eligible.sort((a,b)=>Number(marked.has(b.id))-Number(marked.has(a.id))||a.value-b.value);
@@ -734,7 +761,7 @@ function createSavedOpponents({results,readContext,request,rankPersonal,queueCac
   // Speed proxy only. Compare estimated totals within quarter-FF bands.
   // Unknown totals fall back to difficulty after known estimates in the band.
   if(sort==='Fastest')eligible.sort((a,b)=>Math.floor(4*a.value)-Math.floor(4*b.value)||
-   (a.total??Infinity)-(b.total??Infinity)||a.value-b.value||b.score-a.score||a.id-b.id);
+   Number(b.regular)-Number(a.regular)||(a.total??Infinity)-(b.total??Infinity)||a.value-b.value||b.score-a.score||a.id-b.id);
   if(sort==='Higher FF')eligible.sort((a,b)=>b.value-a.value);
   if(sort==='Recent activity')eligible.sort((a,b)=>seen.get(b.id)-seen.get(a.id));
   if(sort==='Payout'){

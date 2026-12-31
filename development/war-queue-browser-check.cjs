@@ -9,9 +9,9 @@ async function setup(high=false){
  for(const purpose of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+purpose+'-consent-'+id,'0');
  localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
  for(const k of ['ff','ff-consent'])localStorage.setItem('fs-combat-'+id+'-'+k,'1');
- sessionStorage.setItem('factionstaxx-verified-session-v1',JSON.stringify({id,token,expires:now+900000,attackChoices:{permissions:JSON.stringify(permissions),featureConsent:true,attackDeveloperOptIn:true}}));
+ sessionStorage.setItem('factionstaxx-verified-session-v1',JSON.stringify({id,token,expires:Number(sessionStorage.fixtureExpires||=now+900000),attackChoices:{permissions:JSON.stringify(permissions),featureConsent:true,attackDeveloperOptIn:true}}));
  const grant={version:1,playerId:id,enabled:true,audience:'member',modules:['feature.attack-assistant']};
- const member={id,name:'Fixture',permissions,groups:['member'],collectionEnabled:false,competitionsEnabled:false,
+ const member={id,...(high?{stats:{total:5000000,at:now}}:{}),name:'Fixture',permissions,groups:['member'],collectionEnabled:false,competitionsEnabled:false,
  war:{phase:'war',mode:'war',warId:42,opponentId:987,startAt:now-120000,observed:now},attackAssistantPilot:grant};
  if(preview){
   member.war={phase:'preparation',mode:'preparing',warId:42,opponentId:987,
@@ -169,13 +169,41 @@ async function setup(high=false){
    await page.evaluate(setup,'preparing');
    await page.evaluate(()=>{
     window.accessFlash=false;
+    const original=window.PDA_httpGet;
+    window.PDA_httpGet=async(...args)=>{
+     if(args[0].endsWith('/bars'))return {status:200,responseText:JSON.stringify({bars:{energy:{current:15,maximum:150,ticktime:200,interval:600,increment:5}}})};
+     if(args[0].endsWith('/cooldowns'))await new Promise(resolve=>{window.finishDrug=resolve;});
+     const result=await original(...args);
+     if(args[0].endsWith('attack-preferences')){
+      window.prefsHeld=true;
+      await new Promise(resolve=>{window.finishPrefs=resolve;});
+      window.prefsHeld=false;
+     }
+     return result;
+    };
     new MutationObserver(()=>{
      const b=document.querySelector('.fs-command-fallback .fs-aa-next');
      if(b?.getClientRects().length&&/Check (access|settings)/i.test(b.textContent))window.accessFlash=true;
     }).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true});
    });
    await page.addScriptTag({content:installer});
-   await actions.locator('.fs-aa-next').filter({hasText:'Matched 456'}).waitFor();
+   await page.waitForFunction(()=>window.prefsHeld===true);
+   const ready=actions.locator('.fs-aa-next').filter({hasText:'Matched 456'});
+   if(cached){
+    await ready.waitFor({timeout:3000});
+    assert(await ready.isEnabled());
+    assert(await page.evaluate(()=>window.prefsHeld));
+   }else{
+    await page.waitForTimeout(200);
+    assert.equal(await ready.count(),0);
+   }
+   if(cached){
+    await header.locator('.fs-energy-attacks').filter({hasText:'14m'}).waitFor();
+    assert.equal(await header.locator('.fs-command-energy .fs-top-value').innerText(),'15/150');
+    assert(await header.locator('.fs-command-energy .fs-top-value').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   }
+   await page.evaluate(()=>{window.finishDrug?.();window.finishPrefs();});
+   await ready.waitFor();
    assert.equal(await page.evaluate(()=>window.accessFlash),false);
    const requests=await page.evaluate(()=>calls);
    assert(requests.includes('attack-preferences')&&requests.includes('me'));
@@ -186,6 +214,8 @@ async function setup(high=false){
   };
   await checkDestination(true);
   await page.evaluate(()=>{
+   const pref='fs-aa-prewar-prefs-v1',saved=JSON.parse(sessionStorage.getItem(pref));
+   saved.record.revision++;sessionStorage.setItem(pref,JSON.stringify(saved));
    const key='fs-aa-matched-v1',record=JSON.parse(sessionStorage.getItem(key));
    record.board.rows[0].id=123456;sessionStorage.setItem(key,JSON.stringify(record));
   });
@@ -230,8 +260,8 @@ async function setup(high=false){
     assert.match(await preview.locator('.fs-aa-drop').getAttribute('aria-label'),/8 eligible/);
     assert.match(await cycle.innerText(),/Open Next · ~83%/);
     assert.equal(await cycle.getAttribute('data-difficulty'),'easy');
-    assert.equal(await cycle.locator('.fs-aa-pick-info').innerText(),'~12.3M BS ✓');
-    assert.match(await cycle.getAttribute('aria-label'),/Previously beaten/);
+    assert.equal(await cycle.locator('.fs-aa-pick-info').innerText(),'~12.3M ✓✓');
+    assert.match(await cycle.getAttribute('aria-label'),/Three consecutive wins, low FF now/);
     assert.equal(await skip.getAttribute('aria-label'),'Skip opponent #457');
     assert(await skip.locator('svg').isVisible());
     for(const width of [320,360,390]){
@@ -289,7 +319,7 @@ async function setup(high=false){
     assert(await bar.locator('.fs-aa-war-count').isHidden());
     if(phase==='preload'){
      assert.match(await bar.locator('.fs-aa-next').innerText(),/~80%/);
-     assert.equal(await bar.locator('.fs-aa-pick-info').innerText(),'~12.3M BS ✓');
+     assert.equal(await bar.locator('.fs-aa-pick-info').innerText(),'~12.3M ✓✓');
      assert.equal(await bar.locator('.fs-aa-next').getAttribute('data-difficulty'),'even');
      assert.match(await bar.locator('.fs-aa-chance').first().innerText(),/Win ~80%/);
     }
@@ -397,6 +427,8 @@ async function setup(high=false){
   await bar.locator('.fs-aa-page-forward').tap();
   assert.deepEqual(await lineup.locator('.fs-aa-person').allTextContents(),['Member 460 #460']);
   await bar.locator('.fs-aa-page-back').tap();
+  assert.match(await next.innerText(),/~2R/);
+  assert.match(await next.getAttribute('aria-label'),/Estimated respect per attack 2.00/);
   assert.match(await lineup.first().innerText(),/~2.00 R\/attack · 0.080 R\/E/);
   const efficiency=bar.locator('button[aria-label^="efficiency"]');
   assert.equal(await efficiency.getAttribute('aria-pressed'),'true');
@@ -518,6 +550,8 @@ async function setup(high=false){
   await page.goto('https://www.torn.com/index.php');
   await page.evaluate(setup,true);await page.addScriptTag({content:installer});
   await next.filter({hasText:'Win ~83%'}).waitFor();
+  assert.match(await next.innerText(),/⚠/);
+  assert.match(await next.getAttribute('aria-label'),/at least twice yours/);
   assert.equal(await next.getAttribute('data-strong-win'),'true');
   assert.equal(await bar.locator('.fs-aa-lineup-row').first().getAttribute('data-strong-win'),'true');
   await bar.locator('.fs-aa-skip').tap();

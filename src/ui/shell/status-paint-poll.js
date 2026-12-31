@@ -93,6 +93,15 @@ function fsCommandEnergyView(native,cached){
  const b=valid(native)?native:valid(cached)?cached:null;
  return {attacks:b?Math.floor(b.current/25):null,text:b?b.current+'/'+b.maximum:'\u2014',tone:b?(b.current<25?'danger':'good'):'unknown',source:b===null?'Unavailable':b===native?'Visible Torn energy':'Recent Torn reading'};
 }
+function fsNextAttackWait(sample,native,now){
+ const e=sample?.energy,r=sample?.energyRegen,at=sample?.energyAt??sample?.at;
+ if(!Number.isSafeInteger(e?.current)||e.current<0||e.current>=25||!Number.isSafeInteger(e.maximum)||e.maximum<25||
+    native&&(native.current!==e.current||native.maximum!==e.maximum)||!Number.isFinite(at)||now<at||now-at>=180000||
+    !Number.isSafeInteger(r?.increment)||r.increment<1||!Number.isSafeInteger(r.interval)||r.interval<60||
+    !Number.isFinite(r.ticktime)||r.ticktime<0||r.ticktime>r.interval)return null;
+ const seconds=Math.ceil(r.ticktime+(Math.ceil((25-e.current)/r.increment)-1)*r.interval-(now-at)/1000);
+ return seconds>0&&seconds<86400?seconds:null;
+}
 function fsPaintCommandTelemetry(now){
  fsHeaderStyleSelect.value=fsHeaderStyleChoice(fsPageHeaderPrefs(fsHeaderDisplayPrefs(),identity?.id));fsHeaderStyleSelect.disabled=!statusBarAllowed()||barResuming;barHost.dataset.currentGym=String(location.pathname==='/gym.php');
  const personal=statusBarAllowed()&&!barResuming&&verified.permissions.includes('personal');
@@ -100,9 +109,11 @@ function fsPaintCommandTelemetry(now){
  const drug=barValues.drug.parentElement;
  drug.hidden=!personal;
  drug.querySelector('.fs-top-label').textContent='Drug';
+ if(barValues.drug.textContent==='Unknown')barValues.drug.textContent='\u2014';
  if(!personal){barValues.drug.textContent='\u2014';barValues.drug.title='Unavailable';}
  fsPersonalEnergyCell.hidden=!personal;
- const cache=personal?freshWarResources(now):null;
+ const early=personal&&typeof fsDrugRead!=='undefined'&&fsDrugOwned(fsDrugRead)?fsDrugRead.bars:null;
+ const cache=early&&early.at<=now&&now-early.at<180000?early:personal?freshWarResources(now):null;
  // Only an actual current sidebar observation can qualify as combat evidence.
  const ticket=personal&&!document.hidden&&typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;
  const native=personal?fsReadNativeEnergy(document):null;
@@ -112,9 +123,12 @@ function fsPaintCommandTelemetry(now){
  fsPersonalEnergyValue.dataset.tone=energy.tone;
  const hits=energy.attacks;
  fsPersonalEnergyCell.dataset.stacked=String(hits>=40);
+ const wait=hits===0?fsNextAttackWait(cache,native,now):null;
+ const eta=wait===null?'':wait<60?wait+'s':Math.ceil(wait/60)+'m';
  fsEnergyAttacks.hidden=hits===null;
- fsEnergyAttacks.textContent=hits===null?'':'\u2694\ufe0e'+hits;
- const detail=hits===null?'':' \xb7 '+hits+' attack'+(hits===1?'':'s')+' at 25 energy each';
+ fsEnergyAttacks.dataset.wait=String(!!eta);
+ fsEnergyAttacks.textContent=hits===null?'':eta||'\u2694\ufe0e'+hits;
+ const detail=hits===null?'':' \xb7 '+hits+' attack'+(hits===1?'':'s')+' at 25 energy each'+(eta?' - next attack in about '+eta:'');
  fsPersonalEnergyCell.title=energy.source+detail;
  fsPersonalEnergyCell.setAttribute('aria-label','Personal energy '+energy.text+'; '+energy.source+detail);
  fsChainCell.hidden=!chain;

@@ -9,6 +9,19 @@ async function fixtures(factory,check){
   return {service,calls,set:v=>s={...s,...v},war:v=>s={...s,verified:{...s.verified,war:v}},advance:ms=>time+=ms,hook:f=>hook=f};
  }
  const cases=[
+ ['provisional preferences expire without a refresh and never survive a denied or failed read',async()=>{
+  const raw={actorId:1,version:1,revision:1,values:{enabled:true}};
+  const a=setup();
+  if(!a.service.acceptPreferences(raw,now,true)||!a.service.snapshot().preferenceRecord)return false;
+  a.advance(30001);
+  if(a.service.snapshot().preferenceRecord||a.service.acceptPreferences(raw,now,true))return false;
+  for(const status of [403,503]){
+   const x=setup();x.service.acceptPreferences(raw,now,true);
+   x.hook(()=>{throw Object.assign(Error(),{status})});
+   if(await x.service.load('preferences')||x.service.snapshot().preferenceRecord)return false;
+  }
+  return true;
+ }],
  ['diagnostics initially distinguish not loaded without a request',()=>{const x=setup();return x.service.snapshot().diagnostics.sources.preferences.status==='not-loaded'&&x.calls.length===0}],
  ['diagnostics preserve original record age then mark stale',async()=>{const x=setup();await x.service.load('policy');x.advance(5000);const a=x.service.snapshot().diagnostics.sources.policy;x.advance(85001);const b=x.service.snapshot().diagnostics.sources.policy;return a.status==='ready'&&a.ageMs===5000&&b.status==='stale'&&b.ageMs===90001}],
  ['diagnostics distinguish load failures and hide raw error',async()=>{const x=setup();for(const [status,expected] of [[403,'access-required'],[503,'unavailable'],[500,'failed']]){x.hook(()=>{throw Object.assign(Error('secret token'),{status})});await x.service.load('preferences');const d=x.service.snapshot().diagnostics;if(d.sources.preferences.status!==expected||JSON.stringify(d).includes('secret'))return false;}return true}],
