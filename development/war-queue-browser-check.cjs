@@ -109,6 +109,46 @@ async function setup(high=false){
  try{
   await page.goto('https://www.torn.com/index.php');
   const load=async()=>{await page.evaluate(setup);await page.addScriptTag({content:installer});};
+  await page.goto('https://www.torn.com/loader.php?sid=attack&user2ID=999');
+  await page.evaluate(()=>{
+   document.querySelector('#attack-root').innerHTML='<div style="margin-top:320px"><span>YOU DO NOT HAVE ENOUGH ENERGY</span></div>';
+  });
+  await page.evaluate(setup,'preparing');await page.addScriptTag({content:installer});
+  const actions=page.locator('.fs-aa-bar:visible');
+  await actions.locator('.fs-aa-next').filter({hasText:'Open Next'}).waitFor();
+  assert(await actions.locator('.fs-aa-next').isEnabled());
+  for(const style of ['compact','minimal']){
+   await page.locator('.fs-header-style-select').selectOption(style);
+   for(const width of [320,360,390,480]){
+    await page.setViewportSize({width,height:800});
+    await page.waitForFunction(style=>document.querySelector('#factionstaxx-status-host')?.dataset.headerDisplay===style,style);
+    const drug=await page.locator('.fs-command-drug:visible').boundingBox(),energy=await page.locator('.fs-command-energy:visible').boundingBox();
+    assert(drug&&energy&&drug.x===energy.x&&energy.y>=drug.y+drug.height-1&&energy.width<=80&&drug.height<=22);
+    assert(await actions.locator('.fs-aa-war-line').isHidden());
+    assert(await actions.locator('.fs-aa-group > button:visible').evaluateAll(a=>a.length>=3&&a.every(el=>el.getBoundingClientRect().right<=innerWidth&&el.scrollWidth<=el.clientWidth+1)));
+    assert.equal(await page.locator('#factionstaxx-status-host .fs-war-list-switch').count(),0);
+   }
+  }
+  await actions.locator('.fs-aa-next').tap();
+  await page.waitForURL('**/loader.php?sid=attack&user2ID=457',{timeout:1800});
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('fixture-lease')),null);
+  console.log('PASS stacked Compact and Minimal, manual navigation after low energy');
+  await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
+  await page.goto('https://www.torn.com/factions.php?step=your&type=1#/war');
+  await page.evaluate(()=>{document.querySelector('main').innerHTML='<section class="faction-war"><ul class="members-list"></ul></section>';});
+  await page.evaluate(setup,'preparing');await page.addScriptTag({content:installer});
+  const toggle=page.locator('.fs-war-list-switch:visible');
+  await toggle.waitFor();
+  for(const state of [true,false,true,false]){
+   if(await toggle.getAttribute('aria-pressed')!==String(state))await toggle.tap();
+   await page.waitForFunction(on=>document.querySelector('.faction-war')?.previousElementSibling?.getAttribute('aria-pressed')===String(on)&&!!document.querySelector('.fs-native-war-controls')===on,state);
+  }
+  await page.evaluate(()=>{location.hash='#/info';});
+  await toggle.waitFor({state:'detached'});
+  assert.deepEqual(errors,[]);
+  console.log('PASS enhanced War List switch above native list, including while off');
+  await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
+  await page.setViewportSize({width:390,height:780});
   await page.goto('https://www.torn.com/gym.php');
   for(const phase of ['browse','preparing','stacking','busy','roster','wrong','preload','switch']){
    await page.evaluate(setup,phase);
@@ -119,6 +159,11 @@ async function setup(high=false){
     const skip=preview.locator('.fs-aa-skip');
     await skip.evaluate(el=>el.click());
     assert.match(await cycle.innerText(),/#457/);
+    await skip.tap();
+    await cycle.filter({hasText:'#456'}).waitFor();
+    assert.equal(await skip.innerText(),'Undo');
+    await skip.tap();
+    await cycle.filter({hasText:'#457'}).waitFor();
     await skip.tap();
     await cycle.filter({hasText:'#456'}).waitFor();
     assert.equal(await preview.locator('.fs-aa-eligible').innerText(),'7 eligible');
@@ -197,9 +242,16 @@ async function setup(high=false){
     }
     assert(await page.evaluate(()=>calls.includes('own FF')));
    }
+   const strip=page.locator('.fs-aa-bar:visible');
+   const expanded=await strip.locator('.fs-aa-menu').isVisible();
+   if(!expanded){
+    assert(await strip.locator('.fs-aa-war-line').isHidden());
+    await strip.locator('.fs-aa-drop').tap();
+   }
    const usage=page.locator('.fs-aa-bar:visible .fs-aa-usage:visible');
    assert.match(await usage.innerText(),/^API [0-9]+\/30$/);
    assert.match(await usage.getAttribute('aria-label'),/last 60 seconds/);
+   if(!expanded)await strip.locator('.fs-aa-drop').tap();
    const rosters=await page.evaluate(()=>calls.filter(x=>x?.startsWith('/v2/faction/')));
    assert(rosters.length>0&&rosters.length<=(phase==='switch'?2:1)&&rosters.every(path=>path==='/v2/faction/987/members'));
    assert.deepEqual(await page.evaluate(()=>calls.filter(x=>['war-board','war-pick','war-finish','claim'].includes(x))),[]);
@@ -320,6 +372,7 @@ async function setup(high=false){
    document.querySelector('#attack-root').innerHTML='<button class="torn-btn" style="margin-top:320px">Start Fight</button>';
   });
   await load();
+  await drop.tap();
   await bar.locator('.fs-aa-war-conflict').filter({hasText:'#456 · In hospital'}).waitFor();
   await next.filter({hasText:'Switch target'}).waitFor();
   assert.equal(await page.evaluate(()=>calls.includes('war-pick')),false);
@@ -332,10 +385,10 @@ async function setup(high=false){
    document.querySelector('#attack-root').innerHTML='<button class="torn-btn" style="margin-top:320px">Start Fight</button>';
   });
   await load();
+  await drop.tap();
   await bar.locator('.fs-aa-war-conflict').filter({hasText:'Teammate reserved #456'}).waitFor();
   await next.filter({hasText:'Switch target'}).waitFor();
   assert.match(await next.innerText(),/#459/);
-  await drop.tap();
   const h=bar.locator('.fs-aa-lease');
   assert.equal(await h.count(),2);
   assert.match(await h.first().innerText(),/#999 · [0-9]+s/);

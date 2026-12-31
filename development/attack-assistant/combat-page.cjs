@@ -74,6 +74,14 @@ function observeCombatPage({document,href,readStyle,actorId}={}){
   // page, not a statement about other tabs or account-wide active combat.
   if(starts.length===1&&starts[0].enabled&&starts[0].exposed&&!ambiguous)return {state:'idle',marker:'native-idle-confirmed',reason:'current-page-preflight'};
   if(starts.length>1||ambiguous)return blank('ambiguous-controls');
+  // The visible energy refusal permits another manual page link only.
+  // It proves neither a completed fight nor an idle combat session.
+  if(!controls.length&&!logLinks.length&&/YOU DO NOT HAVE ENOUGH ENERGY/.test(label(root))){
+   const messages=[...root.querySelectorAll('div,span,p,strong,h2,h3,h4')].filter(n=>
+    /^YOU DO NOT HAVE ENOUGH ENERGY[.!]?$/.test(label(n))&&visible(n)&&exposed(n));
+   if(messages.length&&messages.every(n=>n.contains(messages.at(-1))))
+    return {...blank('energy-refused'),navigationOnly:true};
+  }
   // Do not infer completion from disappeared buttons, elapsed time, a prior
   // log or a missing attack root.
   return blank('native-state-unconfirmed');

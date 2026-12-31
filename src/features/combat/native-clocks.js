@@ -14,8 +14,8 @@
   return false;
  }
  function fsTickNativeCombat(force=false){
-  if(document.hidden||!fsCombatAllowed()||!fsCombatPref('native')||!/^\/factions\.php$/i.test(location.pathname)||!/^#\/war(?:\/|$)/i.test(location.hash||'')||document.getElementById('wsnw-toolbar')){fsNativeSignature='';if(fsNativeBar)fsClearNativeCombat();return;}
-  const box=document.querySelector('.faction-war');if(!box){fsNativeSignature='';if(fsNativeBar)fsClearNativeCombat();return;}
+  if(document.hidden)return;
+  const box=fsWarListBox();if(!box){fsNativeSignature='';if(fsNativeBar)fsClearNativeCombat();return;}
   const signature=[...box.querySelectorAll('ul.members-list > li.enemy,ul.members-list > li.your')].map(row=>[row.getAttribute('data-player_id')||row.querySelector('a[href*="profiles.php" i]')?.getAttribute('href')||'',fsNativeConditionText(row),fsNativePresence(row),row.querySelector(':scope > .points')?.textContent||'',row.classList.contains('fsnw-enhanced')?'1':'0'].join(':')).sort().join('|');
   const now=Date.now();
   if(force||signature!==fsNativeSignature||now-fsNativePaintAt>=3000||fsTickNativeClocks(now)){fsNativeSignature=signature;fsSyncNativeCombat();return true;}

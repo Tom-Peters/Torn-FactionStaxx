@@ -1,5 +1,5 @@
 const fsCombatControls=make('div',null,barHost,'fs-combat-controls');
-const fsNativeToggle=button('War List',fsCombatControls,()=>fsSetCombatToggle('native'));
+const fsNativeToggle=button('War List',null,()=>fsSetCombatToggle('native'),'fs-war-list-switch');
 fsNativeToggle.setAttribute('aria-pressed','false');fsNativeToggle.title='Toggle enhanced war list';
 const fsFFToggle=button('FFS',fsCombatControls,()=>fsSetCombatToggle('ff'));
 fsFFToggle.setAttribute('aria-pressed','false');
@@ -10,12 +10,10 @@ const fsFactionPath='https://www.torn.com/factions.php?step=your&type=1';
  fsMedicalJump.classList.add('fs-medical-jump');fsMedicalJump.title='Faction medical armoury';fsMedicalJump.setAttribute('aria-label','Faction medical items');
  const fsWarJump=button('War',fsCombatControls,()=>{
   if(!fsCombatAllowed()||!warWorkspaceActive())return;
-  // Explicit War navigation opens the enhanced list, even after its toggle was disabled.
-  try{localStorage.setItem('fs-combat-'+identity.id+'-native','1');}catch{}
   const target=fsFactionPath+'#/war';
   if(location.href===target){fsSyncCombat();fsQueueLiveTacticalRefresh();}else location.href=target;
  });
- fsWarJump.classList.add('fs-war-jump');fsWarJump.title='Open enhanced faction war list';fsWarJump.setAttribute('aria-label','Open enhanced faction war list');
+ fsWarJump.classList.add('fs-war-jump');fsWarJump.title='Open faction war list';fsWarJump.setAttribute('aria-label','Open faction war list');
 const fsTrainingJumps=[
  ['Faction drugs',fsFactionPath+'#/tab=armoury&start=0&sub=drugs'],
  ['Fly','https://www.torn.com/travelagency.php'],
@@ -137,7 +135,7 @@ function fsSyncStatusShortcuts(){
  if(barResuming)return;
  const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),event=allowed&&!war?fsChristmasDisplayMode():null,other=allowed&&!war?fsOtherActiveEvent():null,training=allowed&&!war&&event!=='event'&&!other&&['training','peace','recovery'].includes(verified?.war?.phase);
  fsCombatControls.hidden=!allowed;
- fsNativeToggle.hidden=fsTravelJump.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;
+ fsTravelJump.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;
  // FFScouter consent and preferences remain accessible through Settings and Home.
  fsFFToggle.hidden=true;
  for(const b of fsTrainingJumps)b.hidden=!training;

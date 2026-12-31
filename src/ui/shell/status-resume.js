@@ -90,7 +90,7 @@
    if(typeof fsAttackCommandFallback!=='undefined')fsAttackCommandFallback.hidden=layout?.commands!==true;
   }
   fsWarCompetitionPosition.hidden=!(war&&layout?.warCompetition);if(!fsWarCompetitionPosition.hidden)fsWarCompetitionPosition.textContent='Comp \u00b7 --';
-  fsCombatControls.hidden=!controls;fsNativeToggle.hidden=fsTravelJump.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;fsFFToggle.hidden=true;
+  fsCombatControls.hidden=!controls;fsTravelJump.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;fsFFToggle.hidden=true;
   for(const b of fsTrainingJumps)b.hidden=war||!['training','peace','recovery'].includes(phase);
   fsChristmasJump.hidden=true;
  }

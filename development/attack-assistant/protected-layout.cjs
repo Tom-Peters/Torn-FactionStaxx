@@ -11,10 +11,18 @@ function measureProtectedBar({bar,slot,main,readStyle,viewportWidth,minimumMainP
   try{
    const px=v=>typeof v==='string'&&/^\d+(?:\.\d+)?px$/.test(v)?parseFloat(v):v==='0'?0:null;
    const hostStyle=readStyle(barHost),rs=readStyle(row),cs=readStyle(commandHost),ss=readStyle(slot),rect=barHost.getBoundingClientRect();
-   if(!rect||!Number.isFinite(rect.left)||!Number.isFinite(rect.right)||rect.left<0||rect.right>viewportWidth||rect.right<=rect.left||!num(barHost.clientWidth)||rs.flexWrap!=='wrap'||rs.flexDirection!=='row'||cs.flexBasis!=='280px'||!['flex','none'].includes(rs.display)||!['block','none'].includes(cs.display))return invalid;
+   const stacked=rs.display==='grid'&&['compact','minimal'].includes(barHost.dataset?.headerDisplay);
+   if(!rect||!Number.isFinite(rect.left)||!Number.isFinite(rect.right)||rect.left<0||rect.right>viewportWidth||rect.right<=rect.left||!num(barHost.clientWidth)||rs.flexWrap!=='wrap'||rs.flexDirection!=='row'||cs.flexBasis!=='280px'||!stacked&&!['flex','none'].includes(rs.display)||!['block','none'].includes(cs.display))return invalid;
    const deductions=[hostStyle.paddingLeft,hostStyle.paddingRight,rs.marginLeft,rs.marginRight,rs.paddingLeft,rs.paddingRight,rs.borderLeftWidth,rs.borderRightWidth,cs.marginLeft,cs.marginRight,cs.paddingLeft,cs.paddingRight,cs.borderLeftWidth,cs.borderRightWidth,ss.marginLeft,ss.marginRight,ss.paddingLeft,ss.paddingRight,ss.borderLeftWidth,ss.borderRightWidth].map(px);
    if(deductions.some(v=>v===null))return invalid;
    const availablePx=Math.max(0,Math.min(280,Math.floor(barHost.clientWidth-deductions.reduce((a,b)=>a+b,0)-2)));
+   // In the two-row Compact/Minimal grid the actions span both rows.
+   // Measure their own track, excluding the drug and energy column.
+   if(stacked){
+    const width=Math.min(availablePx,commandHost.clientWidth);
+    if(!num(width)||width<212)return invalid;
+    return {protected:true,valid:true,availablePx:width,mainMinPx:82,saveMinPx:46,dropdownMinPx:46,namePx:0,gapPx:2};
+   }
    // All four controls can be present; the CSS grid's explicit minimums total 257px.
    if(availablePx<257)return invalid;
    return {protected:true,valid:true,availablePx,mainMinPx:84,saveMinPx:65,dropdownMinPx:60,namePx:0,gapPx:4};

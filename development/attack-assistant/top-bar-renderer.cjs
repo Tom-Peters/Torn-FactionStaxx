@@ -21,7 +21,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const save=button(group,'fs-aa-save','Chain Save: outside ranked war hit');icon(save,'link');const saveText=node('span','fs-aa-save-label',save);saveText.textContent=commandStrip===true?'Save Chain':'Save';
  const retaliation=commandStrip===true?button(group,'fs-aa-retal','Retaliation'):null;let retalLabel;if(retaliation){icon(retaliation,'hospital');retalLabel=node('span','fs-aa-retal-label',retaliation);retalLabel.textContent='Retal';retaliation.hidden=true;retaliation.disabled=true;}
  const drop=button(group,'fs-aa-drop','Attack modes and settings');icon(drop,'down');drop.setAttribute('aria-expanded','false');const dropMode=commandStrip===true?node('span','fs-aa-current-mode',drop):null;
- const warLine=node('div','fs-aa-war-line',root);warLine.hidden=true;
+ const warLine=node('div','fs-aa-war-line',commandStrip?menu:root);warLine.hidden=true;
  const usage=node('span','fs-aa-usage',warLine);
  usage.hidden=true;
  const notice=node('span','fs-aa-war-warning',warLine);
@@ -105,7 +105,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
  }
  const warOptions=node('div','fs-aa-menu-heading fs-aa-war-options',menu);warOptions.hidden=true;
- const options=new Map(['strategy','activity','lead','overflow','hospital','spread'].map(k=>[k,button(warOptions,'fs-aa-menu-action',k)]));
+ const options=new Map(['strategy','activity','wins','hospital','lead','overflow','spread'].map(k=>[k,button(warOptions,'fs-aa-menu-action',k)]));
  const summary=node('div','fs-aa-menu-note fs-aa-war-summary',warOptions);
  const dashboard=node('div','fs-aa-lineup-head',summary);
  node('span','',dashboard).textContent='My war';
@@ -169,6 +169,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const menuSave=button(menu,'fs-aa-menu-action','Chain Save: outside ranked war hit');menuSave.textContent='Chain Save';
  const menuSkip=button(menu,'fs-aa-menu-action','Skip next opponent');menuSkip.textContent='Skip next opponent';
  const menuSkipSave=button(menu,'fs-aa-menu-action','Skip Chain Save opponent');menuSkipSave.textContent='Skip Chain Save opponent';
+ const undoSkip=button(menu,'fs-aa-menu-action fs-aa-undo','Undo skip');undoSkip.hidden=true;
  const queueDetails=node('div','fs-aa-queue-overview',menu);queueDetails.hidden=true;
  const queueHead=node('div','fs-aa-lineup-head',queueDetails);
  const queueTitle=node('span','',queueHead),queueStat=node('span','fs-aa-ready-count',queueHead);
@@ -531,14 +532,19 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  });
  early.addEventListener('click',e=>{
   const w=current?.view?.warInfo;
-  if(!trusted(e)||destroyed||root.hidden||early.hidden||early.disabled||!w?.early||!w.safe)return;
+  if(!trusted(e)||destroyed||root.hidden||commandStrip&&!opened||early.hidden||early.disabled||!w?.early||!w.safe)return;
   close(false);onAction({kind:'war-open',source:'next',mode:'war',actorId:current.actorId,war:w.war,targetId:w.early.id,early:true});
  });
  for(const [option,b] of options)b.addEventListener('click',e=>{
   if(!trusted(e)||destroyed||root.hidden||!opened||warOptions.hidden||b.disabled||!current?.view?.warInfo)return;
   onAction({kind:'war-option',actorId:current.actorId,option});
  });
- skipNow?.addEventListener('click',e=>emit('skip','next',skipNow,e));
+ function undoLast(e,b){
+  if(!trusted(e)||destroyed||root.hidden||b.hidden||b.disabled||!current?.view?.undo||b===undoSkip&&!opened)return;
+  onAction({kind:'undo-skip',actorId:current.actorId,mode:current.view.mode,targetId:current.view.undo.id});
+ }
+ undoSkip.addEventListener('click',e=>undoLast(e,undoSkip));
+ skipNow?.addEventListener('click',e=>current?.view?.undo?.quick?undoLast(e,skipNow):emit('skip','next',skipNow,e));
  next.addEventListener('click',e=>emit('open','next',next,e));
  save.addEventListener('click',e=>emit('open','chain-save',save,e));
  retaliation?.addEventListener('click',e=>{if(!trusted(e))return;const r=current?.retaliation;if(destroyed||root.hidden||retaliation.hidden||retaliation.disabled||!positive(current?.actorId)||r?.canOpen!==true||r.queueMode!=='retaliation'||!positive(r.targetId))return;close(false);onAction({...(r.war?{kind:'war-retal',war:r.war}:{kind:'open'}),source:'next',actorId:current.actorId,targetId:r.targetId,mode:'retaliation'});});
@@ -614,10 +620,15 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const w=view.warInfo,t=w?.target;
   fillLineup(view);queueInfo(view);showOptions(view);
+  undoSkip.hidden=!view.undo;
+  if(view.undo)undoSkip.textContent='Undo skip · #'+view.undo.id;
   if(skipNow){
-   skipNow.hidden=!split||!view.canSkip||!positive(view.targetId)||!(view.queued||w?.mode==='war');
+   const quick=!!view.undo?.quick;
+   skipNow.hidden=!split||!quick&&(!view.canSkip||!positive(view.targetId)||!(view.queued||w?.mode==='war'));
+   skipNow.dataset.undo=String(quick);
+   skipNow.textContent=quick?'Undo':'Skip';
    skipNow.disabled=skipNow.hidden||saving;
-   skipNow.setAttribute('aria-label',skipNow.hidden?'Skip opponent':'Skip opponent #'+view.targetId);
+   skipNow.setAttribute('aria-label',quick?'Undo skip #'+view.undo.id:skipNow.hidden?'Skip opponent':'Skip opponent #'+view.targetId);
    if(!skipNow.hidden)menuSkip.hidden=true;
   }
   next.dataset.strongWin=String(w?.mode==='war'&&t?.estimate?.chance>80);
@@ -648,6 +659,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   conflict.hidden=!(w?.contested||risk);
   if(risk)warLine.hidden=false;
   const warningText=w?.contested?'Teammate reserved #'+w.contested+' · '+w.claimSeconds+'s':risk||'';
+  drop.dataset.alert=String(!!(warningText||w?.warning));
+  if(warningText||w?.warning)drop.setAttribute('aria-label','War options · '+(warningText||w.warning));
   if(conflict.textContent!==warningText)conflict.textContent=warningText;
   detail.hidden=!!(w?.contested||risk)||!detail.textContent;
   if(w?.mode==='war'){
@@ -660,7 +673,11 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    preview.hidden=false;
    preview.textContent=t?t.name+' · '+w.ready.length+' ready · '+t.wins+'W / '+t.losses+'L · '+t.finish:w.reason;
    if(w.contested&&t)meta.textContent='#'+t.id+' · FF '+t.ff.toFixed(2);
-   options.get('hospital').textContent='Hospital vibration · '+w.config.hospital;
+   const wins=options.get('wins');
+   wins.disabled=w.config.strategy!=='Balanced';
+   wins.textContent=wins.disabled?'Win priority · Balanced only':'Win priority · '+w.config.wins;
+   wins.setAttribute('aria-pressed',String(!wins.disabled&&w.config.wins==='On'));
+   options.get('hospital').textContent='Release vibration · '+w.config.hospital;
    options.get('hospital').setAttribute('aria-pressed',String(w.config.hospital==='On'));
    options.get('strategy').textContent=w.config.strategy;
    options.get('activity').textContent=w.config.activity;
@@ -675,7 +692,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    spread.setAttribute('aria-pressed',String(!spread.disabled&&w.config.spread==='On'));
    options.get('lead').textContent=w.config.lead?'Open '+w.config.lead+'s early':'Early open off';
    for(const [k,b] of options)b.setAttribute('aria-label',k+' · '+b.textContent+(b===overflow?' · '+overflow.title:''));
-   for(const key of ['hospital','lead','spread','overflow'])options.get(key).hidden=!!w.preview;
+   for(const key of ['lead','spread','overflow'])options.get(key).hidden=!!w.preview;
    hide.hidden=!!w.preview||!t;hide.textContent=t?'Hide '+t.name+' this war':'';
    restore.hidden=!!w.preview||!w.hidden;restore.textContent='Restore hidden ('+w.hidden+')';
    const r=w.summary;

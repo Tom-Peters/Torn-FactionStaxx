@@ -170,7 +170,8 @@ function createPersonalResults({io,readPersonalLog,current,refresh}){
   const byId=new Map();
   for(const r of rows){
    if(!/^(Lost|Attacked|Mugged|Hospitali[sz]ed)$/i.test(r.result))continue;
-   const m=byId.get(r.target)??{wins:0,losses:0,oldest:r.at};
+   const m=byId.get(r.target)??{wins:0,losses:0,oldest:r.at,measured:0,earned:0};
+   if(Number.isFinite(r.respect)&&r.respect>=0){m.measured++;m.earned+=r.respect;}
    m.oldest=Math.min(m.oldest,r.at);
    if(/^Lost$/i.test(r.result))m.losses++;else m.wins++;
    byId.set(r.target,m);
@@ -215,7 +216,8 @@ function createPersonalResults({io,readPersonalLog,current,refresh}){
       !fresh(at,data.at,90*day)||typeof result!=='string'||!known.test(result))continue;
    const prev=seen.get(fight);
    if(prev!==undefined&&(prev?.at!==at||prev?.target!==target||prev?.result!==result)){seen.set(fight,null);continue;}
-   seen.set(fight,{fight,target,at,result});
+   const respect=a.respect_gain;
+   seen.set(fight,{fight,target,at,result,...(Number.isFinite(respect)&&respect>=0?{respect}:{})});
   }
   if(incremental)for(const r of c.rows)if(!seen.has(r.fight)&&fresh(r.at,s.now,90*day))seen.set(r.fight,r);
   const rows=[...seen.values()].filter(Boolean).sort((a,b)=>b.at-a.at||b.fight-a.fight);
@@ -233,7 +235,7 @@ function createPersonalResults({io,readPersonalLog,current,refresh}){
    .sort((a,b)=>Math.max(b.mug,b.loss)-Math.max(a.mug,a.loss)).slice(0,100);
   c.hints=new Map(hints.map(h=>[h.target,h]));
   c.samples=samples(rows);
-  c.rows=rows.slice(0,10);c.checked=data.at;
+  c.rows=rows.slice(0,10).map(({fight,target,at,result})=>({fight,target,at,result}));c.checked=data.at;
   if(!incremental)c.attempt=data.at;
   try{io?.write(key(c.actor),{actor:c.actor,checked:c.checked,attempt:c.attempt,autoAt:c.autoAt,rows:c.rows},true);}catch{}
   try{io?.write(key(c.actor)+'-recent',{actor:c.actor,at:c.checked,hints});}catch{}
@@ -243,6 +245,10 @@ function createPersonalResults({io,readPersonalLog,current,refresh}){
   const c=load(actor,now);
   const active=(at,span)=>span>0&&fresh(at,now,span-1);
   return {hours:c.hours,days:c.days,
+   respect:target=>{
+    const m=c.samples.get(target);
+    return m&&active(m.oldest,90*day)&&m.measured>=3&&m.measured===m.wins+m.losses?m.earned/m.measured:null;
+   },
    matchup:target=>{
     const m=c.samples.get(target);
     return m&&active(m.oldest,90*day)?{wins:m.wins,losses:m.losses}:null;
@@ -282,7 +288,8 @@ function createPersonalResults({io,readPersonalLog,current,refresh}){
  function finished(scope,target){
   if(!id(target)||target===scope.actorId)return;
   const s=current();
-  if(!s||s.enabled===false||!s.foreground||!['actorId','pageToken','epoch','auth','warId'].every(k=>s[k]===scope[k]))return;
+  if(!s||s.enabled===false||!s.foreground||!['actorId','pageToken','epoch','auth'].every(k=>s[k]===scope[k])||
+     (s.preview?scope.warId!==null:s.warId!==scope.warId))return;
   pendingFinish={scope:s,target,at:s.now};
   resumed=true;
   void io?.pendingResult?.('save',s,pendingFinish);
@@ -312,8 +319,14 @@ function createPersonalResults({io,readPersonalLog,current,refresh}){
    if(!item.due&&!pendingFinish&&Number.isSafeInteger(data?.retryDelayMs)&&data.retryDelayMs>0&&data.retryDelayMs<=60000){
     pendingFinish={...item,due:s.now+data.retryDelayMs+250};return;
    }
-   c.autoAt=s.now;void clear();
-   if(accept(data))refresh?.();
+   c.autoAt=s.now;
+   const updated=Array.isArray(data?.records)&&data.records.length<=100&&accept(data,true);
+   // The first official read may still predate the confirmed finish.
+   // Retry once on the existing foreground pulse and respect the shared limit.
+   if(updated&&!item.due&&!pendingFinish&&!c.rows.some(r=>r.target===item.target&&r.at>=item.at-2000))
+    pendingFinish={...item,due:s.now+15000};
+   else if(!pendingFinish)void clear();
+   if(updated)refresh?.();
   }catch{}finally{job=null;}
  }
  function snapshot(actor){

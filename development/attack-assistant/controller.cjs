@@ -4,6 +4,7 @@ function createAttackController(d){
  const {mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,canFindOutside=()=>false,findOutside,savedOpponents,trustedActions=false,commandStrip=false,makeAbort=()=>new AbortController(),onStatus=()=>{}}=d;
  if([mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,makeAbort].some(f=>typeof f!=='function'))throw TypeError('Missing attack controller dependency');
  const needsSetup=label=>['FFS off','Wrong FFS key','FFS key error','FFS unverified'].includes(label);
+ let undo=null;
  let warming=null,warmAfter=0,omit=null;
  let hint=null,attempted=false,retryAt=0,batch=0;
  let openResult=null,lookup=null,renderer=null,context=null,generation=0,pending=null,committed=false,destroyed=false;
@@ -87,6 +88,12 @@ function createAttackController(d){
   if(openResult&&(openResult.mode!==view.mode||view.targetId&&openResult.target!==view.targetId||s.now>=openResult.until))openResult=null;
   if(pending?.opening){view.openStatus='Checking…';view.openBusy=true;}
   else if(openResult)view.openStatus=openResult.message;
+  if(undo){
+   const entry=s.skips?.find(r=>r.actorId===s.actor.id&&r.mode===undo.mode&&r.targetId===undo.id&&r.until===undo.until);
+   if(!entry||entry.until<=s.now||s.pageToken!==undo.page||s.now<undo.at)undo=null;
+   else if(view.mode===undo.mode&&(view.mode!=='war'||war?.war===undo.war&&!!war.preview===undo.matched))
+    view.undo={id:undo.id,quick:s.now-undo.at<5000};
+  }
   // Never carry a lookup message to a new page or mode.
   if(lookup&&(lookup.mode!==view.mode||view.targetId||s.now>=lookup.until))lookup=null;
   if(pending?.finding)view.lookup='Searching';
@@ -203,6 +210,12 @@ function createAttackController(d){
     const ok=savedOpponents.priority(a.actorId,a.mode,true);
     refresh();return !!ok;
    }
+   if(a.kind==='undo-skip'){
+    if(!undo||m.view.undo?.id!==a.targetId||a.mode!==undo.mode)return false;
+    const rows=s.skips.filter(r=>!(r.actorId===a.actorId&&r.mode===undo.mode&&r.targetId===undo.id&&r.until===undo.until));
+    if(rows.length!==s.skips.length-1||saveSkips({actorId:a.actorId,skips:rows})===false)return false;
+    undo=null;refresh();return true;
+   }
    if(a.kind==='war-visit'){
     if(!war?.preview||!war.canVisit||war.mode!=='war'||a.mode!=='war'||a.war!==war.war||
        a.opponent!==war.opponentId||a.kickoff!==war.kickoff||!['next','lineup'].includes(a.source)||
@@ -223,7 +236,7 @@ function createAttackController(d){
     refresh();return ok;
    }
    if(war&&a.kind==='war-option'){
-    const ok=['strategy','lead','activity','overflow','spread','hospital'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
+    const ok=['strategy','lead','activity','overflow','spread','hospital','wins'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
     refresh();return ok;
    }
    if(a.kind==='war-retal'){
@@ -297,7 +310,9 @@ function createAttackController(d){
    if(!id(a.targetId)||!['open','skip'].includes(a.kind))return false;
    const choice=selected(s,a);if(!choice){report('TARGET_CHANGED');refresh();return false;}
    if(a.kind==='skip'&&a.mode==='war'&&(war||a.war!=null)&&(!war||a.war!==war.war||a.matched!==!!war.preview))return false;
-   if(a.kind==='skip'){stopWarm();hint=null;attempted=false;retryAt=0;const duration=skipDurationMs(s.preferences?.skipMinutes);if(!choice.view.canSkip||duration===null)return false;const saved=saveSkips({actorId:a.actorId,skips:skipRecommendation(s,choice.view,duration)});refresh();return saved!==false;}
+   if(a.kind==='skip'){stopWarm();hint=null;attempted=false;retryAt=0;const duration=skipDurationMs(s.preferences?.skipMinutes);if(!choice.view.canSkip||duration===null)return false;const saved=saveSkips({actorId:a.actorId,skips:skipRecommendation(s,choice.view,duration)});
+    if(saved!==false&&a.source==='next')undo={id:a.targetId,mode:a.mode,at:s.now,until:s.now+duration,page:s.pageToken,war:war?.war,matched:!!war?.preview};
+    refresh();return saved!==false;}
    if(!ready(s,choice)){report('NOT_READY');refresh();return false;}
    const opening=a.source==='next'&&['chain','mug'].includes(a.mode);
    op={generation,abort:makeAbort(),opening};pending=op;refresh();
