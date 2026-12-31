@@ -622,11 +622,12 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   const safeName=typeof p.name==='string'?p.name:'';
   name.hidden=commandStrip===true||!(l?.showName===true&&p.showName===true&&safeName);name.textContent=name.hidden?'':safeName;
   label.textContent=commandStrip===true?'Attack Next':text;meta.textContent=Number.isFinite(p.ff)?'FF '+p.ff.toFixed(2):commandStrip===true?text:'FF --';
+  const fallbackName=view.mode==='mug'?'Mug target':view.mode==='chain'?'Chain target':'Opponent';
   const info=validNext&&positive(view.targetId)&&Number.isFinite(p.ff)&&view.preview;
   if(view.recheckId&&findNext){
    const cached=view.savedPreview;
-   label.textContent='Open Next';
-   meta.textContent=cached?'L'+cached.preview.level+' · FF '+cached.ff.toFixed(2)+' · '+cached.preview.age:'#'+view.recheckId;
+   label.textContent=fallbackName;
+   meta.textContent=cached?'L'+cached.preview.level+' · FF '+cached.ff.toFixed(2)+' · '+cached.preview.age:'Check availability';
    preview.hidden=false;preview.textContent='Last preview · '+meta.textContent;
   }
   if(view.ffSettings)label.textContent='FFS settings';
@@ -637,14 +638,14 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   nextIcon.hidden=!!info||!!view.ffSettings||!!view.recheckId;
   if(info){
-   if(validNext&&['chain','mug'].includes(view.mode))label.textContent='Open Next';
+   if(validNext&&['chain','mug'].includes(view.mode))label.textContent=fallbackName;
    preview.hidden=false;
    preview.textContent='Level '+info.level+' · '+meta.textContent+' · Last active '+info.age+' ago';
    meta.textContent='L'+info.level+' · '+meta.textContent+' · '+info.age;
   }
   if(view.queued){
    if(info)preview.textContent+=' · '+n+' queued';
-   else if(!view.openBusy){label.textContent=state==='fighting'?'Fighting':'Checking';meta.textContent=(state==='fighting'?'#'+view.targetId+' · ':'')+n+' queued';}
+   else if(!view.openBusy){label.textContent=state==='fighting'?'Fighting':'Checking';meta.textContent=n+' queued';}
   }
   if(view.openStatus){
    meta.textContent=view.openStatus;
@@ -724,7 +725,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    meta.textContent=t?'FF '+t.ff.toFixed(2)+' · '+(t.online?'Online':'Offline'):w.reason;
    preview.hidden=false;
    preview.textContent=t?t.name+' · '+w.ready.length+' ready · '+t.wins+'W / '+t.losses+'L · '+t.finish:w.reason;
-   if(w.contested&&t)meta.textContent='#'+t.id+' · FF '+t.ff.toFixed(2);
+   if(w.contested&&t)meta.textContent=(t.name||'Opponent')+' · FF '+t.ff.toFixed(2);
    const wins=options.get('wins');
    wins.disabled=w.config.strategy!=='Balanced';
    wins.textContent=wins.disabled?'Win priority · Balanced only':'Win priority · '+w.config.wins;
@@ -791,7 +792,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   if(w?.preview){
    next.disabled=menuNext.disabled=saving||!w.canVisit;
-   label.textContent=w.active?'Fighting':w.canVisit?'Open Next':'War';
+   label.textContent=w.active?'Fighting':w.canVisit?'Opponent':'War';
    menuSkip.hidden=split||!view.canSkip;
    meta.textContent=t?'FF '+t.ff.toFixed(2):w.reason;
    preview.textContent=t?t.name+' · '+w.ready.length+' matched':w.reason;
@@ -800,28 +801,44 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
     ' · '+(w.ffRange||w.reason)+(w.retry?' · More FF in '+w.retry+'s':'')+' · Before kickoff. Open a page and decide whether to fight in Torn.';
   }
   if(inWar&&pct!==null){
-   if(w.preview&&w.canVisit)label.textContent='Open Next · '+(t.estimate.viaFF?'FF ':'')+'~'+pct+'%';
-   else meta.textContent='FF '+t.ff.toFixed(2)+' · '+(t.estimate.viaFF?'≈':'Win ~')+pct+'%';
+   meta.textContent='FF '+t.ff.toFixed(2)+' · '+(t.estimate.viaFF?'≈':'Win ~')+pct+'%';
    nextIcon.hidden=true;
   }
   if(w?.prepared){
-   meta.textContent='Next #'+w.prepared.id+' · FF '+w.prepared.ff.toFixed(2);
+   meta.textContent=(w.prepared.name||'Backup')+' · FF '+w.prepared.ff.toFixed(2);
    nextIcon.hidden=true;
   }
   if(w?.previous){
    next.disabled=menuNext.disabled=true;
    label.textContent='Last verified';
-   meta.textContent='#'+w.previous[0].id+' · FF '+w.previous[0].ff.toFixed(2);
+   meta.textContent=(w.previous[0].name||'Opponent')+' · FF '+w.previous[0].ff.toFixed(2);
    detail.hidden=false;detail.textContent=w.reason+' · '+w.age+'s old';warLine.hidden=false;
    preview.hidden=true;
   }
-  // Keep the numeric ID for the actual link and the expanded identity.
-  // Long names may shrink, but never push the FF value off the button.
-  if(w?.preview&&t&&w.canVisit&&!w.prepared&&!w.previous){
-   const metric=meta.textContent;
+  // Status comes from the roster, never an inference from a score or age.
+  // Keep warnings and combat state ahead of actionable names.
+  function opponentLabel(person,activity){
+   label.replaceChildren();
+   node('span','fs-aa-pick-name',label).textContent=person;
+   if(activity){
+    const status=node('span','fs-aa-activity',label);
+    status.dataset.activity=activity;status.textContent=activity;
+   }
+  }
+  const direct=inWar&&t&&!w.active&&!w.prepared&&!w.previous&&!w.contested&&
+   !(w.risk&&w.current)&&!t.until&&(w.preview?w.canVisit:w.safe);
+  if(commandStrip&&direct){
+   const activity=t.activityKnown===false||typeof t.online!=='boolean'?'Unknown':
+    t.online?'Online':t.idle?'Idle':'Offline';
+   nextIcon.hidden=true;
+   opponentLabel(t.name&&!/^#\d+$/.test(t.name)?t.name.trim():'Opponent',activity);
    meta.replaceChildren();
-   node('span','fs-aa-pick-name',meta).textContent=t.name?.trim()||'#'+t.id;
-   node('span','fs-aa-pick-stat',meta).textContent=' · '+metric;
+   node('span','fs-aa-pick-stat',meta).textContent='FF '+t.ff.toFixed(2)+
+    (pct===null?'':' · '+(t.estimate.viaFF?'≈':'Win ~')+pct+'%');
+  }else if(commandStrip&&!inWar&&info&&!view.urgent&&!view.openStatus){
+   const who=outsidePick?.name||info.name;
+   if(who)opponentLabel(who,outsidePick?.lastActionStatus||info.lastActionStatus);
+   else label.textContent=fallbackName;
   }
   const shown=inWar?(w.previous||w.contested?null:w.prepared||t):validNext&&!view.openStatus?outsidePick:null;
   if(pick){
@@ -849,7 +866,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    drop.disabled=true;
   }
   const reason=view.lookup||findNext?null:view.reason;
-  const accessible=[...new Set([view.openStatus,pick?.title,outsidePick?.viaFF?'Similar FF results':null,pct!==null?'Estimated win '+pct+'%':null,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
+  const accessible=[...new Set([label.textContent,view.openStatus,pick?.title,outsidePick?.viaFF?'Similar FF results':null,pct!==null?'Estimated win '+pct+'%':null,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
   next.setAttribute('aria-label',w?.mode==='war'?[label.textContent,identity.textContent,meta.textContent,pick?.title,t?.estimate?.viaFF?'Similar FF results':null,w.preview&&pct!==null?'Estimated win '+pct+'%':null,eligible.textContent,w.warning,warningText,preview.textContent].filter(Boolean).join(', '):accessible);
   // PDA can keep a native tooltip visible after the button has changed.
   if(commandStrip&&(w||info||view.recheckId||findNext||view.openBusy))next.removeAttribute?.('title');

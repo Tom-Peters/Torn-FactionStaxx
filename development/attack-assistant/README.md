@@ -560,3 +560,12 @@ Refs #99 and #156. Same backend and installer URL. Rollback uses v0.8.91 at c69b
 - Offline PDA coverage includes blocked preferences and cooldown responses, altered data and kickoff, expired preferences, estimated respect, warning states, streaks and urgent Chain ordering. Physical PDA performance remains unverified.
 
 Refs #99 and #156. Same backend and installer path. Rollback uses the v0.8.92 tree at 88bb2b3f208fad8719b1ff6f76adc91e04be2a1c through the standard release process.
+
+## v0.8.94 — Faster repeat War visits and opponent details
+
+- For up to 30 seconds, the same tab can show a disabled name hint on the selected War destination. It is bound to the PDA key, actor, session, access, schedule and destination. A fresh uncached member request starts a private ticket at dispatch. Only the matching response with a current grant, both restored choices, an unchanged connection and matching fixture can complete it. A changed or missing hint takes the usual verification path. No previous admission, claim or decision is restored.
+- Keep the compact status row during verification. Show the ranked opponent's name and roster activity with FF, estimated stats, win chance and respect when known. Keep IDs in the expanded list. Chain and Mug use the available name or a mode label when the pool only supplies level and last activity. No extra lookup runs on a tap.
+- On a confirmed finish, request a fresh board or matched roster on the existing foreground pulse, subject to normal retry and budget limits. Keep the prepared alternative while refreshing. Opening an attack page, switching targets and starting a fight remain manual.
+- Offline mobile checks cover the disabled hint, one live member read, revoked grant, tampered records, changed kickoff, active fight, confirmed finish, long names and narrow screens. Cold login, expired data, mandatory live board reads, network latency and Torn page loading can still take longer than one second. No in-app timing display. Physical PDA performance remains unverified.
+
+Refs #99 and #156. Unchanged backend and installer URL. Rollback uses the v0.8.93 tree at 17c18733de289f2438faa8788f0ea9cf96c07685 through the standard release process.

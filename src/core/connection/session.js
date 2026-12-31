@@ -86,7 +86,7 @@ async function connect(force=false,prepared=null){
  const openingRoute=verified&&session?.token&&fsUiValid()?fsUiRoute:null;
  const openingView=openingRoute&&fsUiRouteAllowed(openingRoute)?fsUiSnapshot():null;
  const handoff=typeof fsBeginWorkspaceRefresh==='function'?fsBeginWorkspaceRefresh():null;
- let confirmed=false;
+ let confirmed=false,arrival=null;
  const attempt=++connectionEpoch,memberId=check?.id??identity.id,oldSessionToken=session?.token;
  const live=()=>attempt===connectionEpoch&&(identity?.id===memberId||check&&!identity)&&consentFor(memberId);
  connecting=true;drawIdentity();identityNote.textContent='Verifying access with faction server\u2026';
@@ -95,7 +95,11 @@ async function connect(force=false,prepared=null){
   if(prepared&&(old?.id!==memberId||old.token!==session?.token||old.expires!==session?.expires||!(old.expires>Date.now())))throw Error('Session changed');
   if(prepared?.result)session=old;
   else if(!check&&old?.id===identity.id&&old.expires>Date.now()&&/^[a-f0-9]{64}$/.test(old.token)){
-   session=old;try{d=await v3('me');if(old.token===oldSessionToken)d=fsAccessAfterRead(verified,d)}catch(e){if(e.status!==401||prepared?.readOnly)throw e;fsModulePilotTransportTransition();session=null;}
+   session=old;try{
+    if(!verified&&!force&&!prepared&&typeof fsAttackArrival==='function')arrival=await fsAttackArrival(old,attempt);
+    if(!live())return;
+    d=arrival?await arrival.read():await v3('me');
+    if(old.token===oldSessionToken)d=fsAccessAfterRead(verified,d)}catch(e){if(e.status!==401||prepared?.readOnly)throw e;fsModulePilotTransportTransition();session=null;}
    if(!live())return;
    const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
    const liveResourceDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&(resourceConsentFor(memberId)||activityConsentFor(memberId))&&Date.now()-lastSessionAttempt>=5*60000;
@@ -195,7 +199,7 @@ async function connect(force=false,prepared=null){
   if(handoff)fsEndWorkspaceRefresh(handoff);
   drawIdentity();
  }
- if(live()&&typeof fsAttackResumeNavigationAccess==='function')fsAttackResumeNavigationAccess();
+ if(live()&&typeof fsAttackResumeNavigationAccess==='function')fsAttackResumeNavigationAccess(confirmed?arrival:null);
  return confirmed&&live();
 }
 async function disconnect(){

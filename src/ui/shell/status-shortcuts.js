@@ -42,6 +42,18 @@ fsAttackFallbackNext.disabled=true;
 fsAttackFallbackNext.title='Attack Assistant is not ready. Open Settings to check access and preferences.';
 const fsAttackFallbackSettings=button('Settings',fsAttackCommandFallback,()=>{if(fsAttackCommandFallbackAllowed())fsAttackOpenCombatSettings();});
 fsAttackFallbackSettings.title='Open Attack Assistant settings';
+function fsArrivalLabel(){
+ const hint=typeof fsArrivalName!=='undefined'&&fsArrivalName;
+ return hint&&(!verified||verified.war?.warId===hint.war&&verified.war.opponentId===hint.opponent&&
+   verified.war.startAt===hint.start)&&fsAttackHeaderRoute()===hint.route&&Date.now()>=hint.at&&Date.now()-hint.at<30000?
+  hint.name+' \u00b7 Checking':'Loading targets';
+}
+function fsShowArrival(){
+ fsAttackCommandFallback.hidden=false;
+ fsAttackFallbackNext.disabled=true;
+ fsAttackFallbackNext.textContent=fsArrivalLabel();
+ fsAttackFallbackNext.title='Checking access and availability';
+}
 function fsAttackCommandFallbackAllowed(){
  return !barResuming&&statusBarAllowed()&&barEnabled()&&['personal','status_bar','war'].every(k=>verified?.permissions?.includes(k))&&(fsAttackGrantMatches(verified?.attackAssistantPilot,verified?.id)||verified?.attackAssistantPilotHint===1);
 }
@@ -134,9 +146,11 @@ function fsSyncStatusShortcuts(){
    if(['Check access','Check settings'].includes(label)&&!fsAttackOffline&&
       (!fsAttackResumeChecked||fsAttackResumePending===fsAttackResumeGeneration))label='Loading targets';
   }catch{}
+  const checking=label==='Loading targets';
+  if(checking)label=fsArrivalLabel();
   fsAttackFallbackNext.disabled=!retry;
   if(fsAttackFallbackNext.textContent!==label)fsAttackFallbackNext.textContent=label;
-  fsAttackFallbackNext.title=retry?'Verify access and reload Attack Assistant':label==='Loading targets'?label:label+' - open Settings to check Attack Assistant';
+  fsAttackFallbackNext.title=retry?'Verify access and reload Attack Assistant':checking?label:label+' - open Settings to check Attack Assistant';
  }
  if(barResuming)return;
  const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),event=allowed&&!war?fsChristmasDisplayMode():null,other=allowed&&!war?fsOtherActiveEvent():null,training=allowed&&!war&&event!=='event'&&!other&&['training','peace','recovery'].includes(verified?.war?.phase);

@@ -387,7 +387,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
   }
   if(enabled||gym){
    await page.locator('.fs-aa-bar .fs-aa-next:enabled:visible').waitFor();
-   assert.match(await next.textContent(),/Find targets|Searching|Open Next|No saved match/);
+   assert.match(await next.textContent(),/Find targets|Searching|Chain target|Mug target|No saved match/);
    assert.equal(await page.locator('.fs-aa-current-mode:visible').textContent(),['mug','prep-mug'].includes(scenario)?'Mug':'Chain');
   }else{
    // Allow two normal shell pulses after the verified fallback appears.
@@ -454,10 +454,10 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
       });
      }
      if(idle){
-      await page.waitForFunction(()=>document.querySelector('.fs-aa-bar .fs-aa-label')?.textContent==='Open Next');
+      await page.waitForFunction(()=>/^(Chain|Mug) target$/.test(document.querySelector('.fs-aa-bar .fs-aa-label')?.textContent));
       await page.evaluate(()=>window.elapsed+=47000);
       await page.waitForTimeout(1300);
-      assert.equal(await next.locator('.fs-aa-label').innerText(),'Open Next');
+      assert.match(await next.locator('.fs-aa-label').innerText(),/^(Chain|Mug) target$/);
       assert.equal(await page.evaluate(()=>calls.includes('refresh candidates')),false);
      }
      // Advance beyond the actual 60-second admission. No search may replay.
@@ -494,7 +494,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
       await bar.locator('.fs-aa-drop').tap();
       const threshold=bar.locator('.fs-aa-chain-threshold');
       await threshold.tap();await next.filter({hasText:'Easy win'}).waitFor();
-      await threshold.tap();await next.filter({hasText:'Open Next'}).waitFor();
+      await threshold.tap();await next.filter({hasText:/Chain target|Mug target/}).waitFor();
       await threshold.tap();await threshold.tap();
       const sort=bar.locator('.fs-aa-queue-sort');
       await sort.tap();await sort.tap();await sort.filter({hasText:'Higher FF'}).waitFor();
@@ -538,7 +538,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
        await page.evaluate(()=>{
         document.querySelector('#attack-root').innerHTML='<div>The fight is over. <a href="/loader.php?sid=attackLog&ID=0123456789abcdef0123456789abcdef">View attack log</a></div>';
        });
-       await next.filter({hasText:'Open Next'}).waitFor({timeout:3000});
+       await next.filter({hasText:/Chain target|Mug target/}).waitFor({timeout:3000});
        assert.match(await next.innerText(),/L47/);
        assert.match(await next.getAttribute('aria-label'),new RegExp('#'+(target+1)+'\\b'));
        assert.equal(destinations.length,target-455);
@@ -584,7 +584,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     assert.equal(destinations.length,0);
     assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x==='claim'||x.startsWith('unexpected'))),[]);
     if(factionCase==='job-land'||factionCase==='job-low')await page.waitForFunction(()=>document.querySelector('.fs-command-energy')?.textContent.includes('0/150'));
-    assert.equal(await next.locator('.fs-aa-label').innerText(),'Open Next');
+    assert.match(await next.locator('.fs-aa-label').innerText(),/^(Chain|Mug) target$/);
     assert.match(await next.getAttribute('aria-label'),/Open attack page for #456/);
     if(factionCase==='job-land'){
      assert.deepEqual(destinations,[]);
@@ -614,7 +614,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     if(factionCase==='job-late'){
      await page.evaluate(()=>window.elapsed+=16000);
      await page.waitForTimeout(1250);
-     assert.equal(await next.locator('.fs-aa-label').innerText(),'Open Next');
+     assert.match(await next.locator('.fs-aa-label').innerText(),/^(Chain|Mug) target$/);
      assert.match(await next.innerText(),/L47 · FF 1.40/);
      assert.equal(await next.getAttribute('title'),null);
      assert.equal(await next.isEnabled(),true);
@@ -772,7 +772,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     const level=ffCase==='auto'?47:50;
     await page.waitForFunction(text=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent===text,'L'+level+' · FF 1.40 · '+age,{timeout:9000});
     assert.equal(await next.isEnabled(),true);
-    assert.equal(await next.locator('.fs-aa-label').innerText(),'Open Next');
+    assert.match(await next.locator('.fs-aa-label').innerText(),/^(Chain|Mug) target$/);
     assert.equal(await page.evaluate(()=>calls.filter(x=>x==='GET search').length),['saved','auto'].includes(ffCase)?0:1);
     const owners=await page.evaluate(()=>calls.filter(x=>['location','FFS owner','GET search','GET get-stats'].includes(x)));
     assert.deepEqual(owners,[ffCase==='default'?'location':'FFS owner',...(['saved','auto'].includes(ffCase)?[]:['GET search']),'GET get-stats']);
@@ -907,7 +907,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
    await page.waitForFunction(()=>window.calls.filter(c=>c==='GET me').length>=3);
    if(scenario==='resume-on'){
     await page.locator('.fs-aa-bar .fs-aa-next:enabled:visible').waitFor();
-    assert.match(await next.textContent(),/Find targets|Searching|Open Next|No saved match/);
+    assert.match(await next.textContent(),/Find targets|Searching|Chain target|Mug target|No saved match/);
    }else{
     await page.waitForTimeout(350);
     assert.equal(await page.locator('.fs-aa-bar .fs-aa-next:enabled:visible').count(),0);

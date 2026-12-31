@@ -369,7 +369,12 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-header-display] .fs-command-actions .fs-aa-compact .fs-aa-group:has(.fs-aa-save[hidden]){grid-template-columns:minmax(0,1fr) minmax(54px,.45fr);gap:3px}
 #factionstaxx-status-host[data-header-display] .fs-command-actions .fs-aa-compact .fs-aa-group:has(.fs-aa-save[hidden]):has(:is(.fs-aa-skip,.fs-aa-targets,.fs-aa-retal):not([hidden])){grid-template-columns:minmax(0,2.5fr) minmax(42px,.85fr) minmax(48px,1fr)}
 #factionstaxx-status-host[data-header-display] .fs-command-actions .fs-aa-compact .fs-aa-group:has(.fs-aa-save[hidden]):has(.fs-aa-skip:not([hidden])):has(:is(.fs-aa-targets,.fs-aa-retal):not([hidden])){grid-template-columns:minmax(80px,2.3fr) minmax(34px,.8fr) minmax(44px,1fr) minmax(44px,1fr);gap:2px}
-#factionstaxx-status-host .fs-command-actions .fs-aa-meta:has(.fs-aa-pick-name){display:flex;min-width:0;align-items:center;max-width:100%}
+#factionstaxx-status-host .fs-command-actions .fs-aa-label:has(.fs-aa-pick-name){display:flex;min-width:0;align-items:center;max-width:100%;gap:4px}
+#factionstaxx-status-host .fs-command-actions .fs-aa-activity{flex:none;display:flex;align-items:center;gap:2px;font-size:9px;font-weight:600;color:#d5d9e5}
+#factionstaxx-status-host .fs-command-actions .fs-aa-activity[data-activity=Online]{color:#9bffd1}
+#factionstaxx-status-host .fs-command-actions .fs-aa-activity[data-activity=Idle]{color:#ffdc86}
+#factionstaxx-status-host .fs-command-actions .fs-aa-activity:before{content:'';border-radius:50%;background:currentColor;width:6px;height:6px}
+#factionstaxx-status-host .fs-command-actions .fs-aa-activity:is([data-activity=Unknown],[data-activity=Offline]):before{background:none;border:1px solid currentColor;box-sizing:border-box}
 #factionstaxx-status-host .fs-command-actions .fs-aa-pick-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #factionstaxx-status-host .fs-command-actions .fs-aa-pick-stat{flex:none;white-space:pre}
 #factionstaxx-status-host[data-header-display] .fs-command-actions .fs-aa-compact .fs-aa-group:has(.fs-aa-save[hidden]):has(.fs-aa-skip:not([hidden])):not(:has(:is(.fs-aa-targets,.fs-aa-retal):not([hidden]))){grid-template-columns:minmax(0,1fr) 36px minmax(48px,.36fr)}
