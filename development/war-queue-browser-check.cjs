@@ -113,10 +113,18 @@ async function setup(high=false){
   await page.evaluate(()=>{
    document.querySelector('#attack-root').innerHTML='<div style="margin-top:320px"><span>YOU DO NOT HAVE ENOUGH ENERGY</span></div>';
   });
+  const savedStyle=JSON.stringify({mode:'full',sticky:false,chainWarning:25});
+  await page.evaluate(style=>localStorage.setItem('fs-header-display-v1:123',style),savedStyle);
   await page.evaluate(setup,'preparing');await page.addScriptTag({content:installer});
   const actions=page.locator('.fs-aa-bar:visible');
   await actions.locator('.fs-aa-next').filter({hasText:'Open Next'}).waitFor();
   assert(await actions.locator('.fs-aa-next').isEnabled());
+  const header=page.locator('#factionstaxx-status-host');
+  assert.equal(await header.getAttribute('data-header-display'),'minimal');
+  assert.equal(await header.locator('.fs-header-style-select').inputValue(),'minimal');
+  assert.equal(await actions.locator('.fs-aa-pick-name').innerText(),'Matched 457');
+  assert.match(await actions.locator('.fs-aa-next').getAttribute('aria-label'),/#457/);
+  assert.doesNotMatch(await actions.locator('.fs-aa-next').innerText(),/#457/);
   for(const style of ['compact','minimal']){
    await page.locator('.fs-header-style-select').selectOption(style);
    for(const width of [320,360,390,480]){
@@ -125,13 +133,23 @@ async function setup(high=false){
     const drug=await page.locator('.fs-command-drug:visible').boundingBox(),energy=await page.locator('.fs-command-energy:visible').boundingBox();
     assert(drug&&energy&&drug.x===energy.x&&energy.y>=drug.y+drug.height-1&&energy.width<=80&&drug.height<=22);
     assert(await actions.locator('.fs-aa-war-line').isHidden());
+    assert(await actions.locator('.fs-aa-save').isHidden());
+    assert(await header.locator('.fs-top-hint').isHidden());
+    assert(await actions.locator('.fs-aa-pick-stat').isVisible());
+    assert(await actions.locator('.fs-aa-drop').evaluate(el=>Math.abs(el.getBoundingClientRect().right-el.parentElement.getBoundingClientRect().right)<2));
     assert(await actions.locator('.fs-aa-group > button:visible').evaluateAll(a=>a.length>=3&&a.every(el=>el.getBoundingClientRect().right<=innerWidth&&el.scrollWidth<=el.clientWidth+1)));
     assert.equal(await page.locator('#factionstaxx-status-host .fs-war-list-switch').count(),0);
    }
   }
+  assert.equal(await page.evaluate(()=>localStorage.getItem('fs-header-display-v1:123')),savedStyle);
   await actions.locator('.fs-aa-next').tap();
   await page.waitForURL('**/loader.php?sid=attack&user2ID=457',{timeout:1800});
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('fixture-lease')),null);
+  await page.goto('https://www.torn.com/gym.php');
+  await page.evaluate(setup,'preparing');await page.addScriptTag({content:installer});
+  await page.waitForFunction(()=>document.querySelector('#factionstaxx-status-host')?.dataset.headerDisplay==='full');
+  assert.equal(await header.locator('.fs-header-style-select').inputValue(),'full');
+  assert(await header.locator('.fs-top-hint').isVisible());
   console.log('PASS stacked Compact and Minimal, manual navigation after low energy');
   await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
   await page.goto('https://www.torn.com/factions.php?step=your&type=1#/war');
@@ -158,14 +176,14 @@ async function setup(high=false){
     await cycle.filter({hasText:'Open Next'}).waitFor();
     const skip=preview.locator('.fs-aa-skip');
     await skip.evaluate(el=>el.click());
-    assert.match(await cycle.innerText(),/#457/);
+    assert.match(await cycle.innerText(),/Matched 457/);
     await skip.tap();
-    await cycle.filter({hasText:'#456'}).waitFor();
+    await cycle.filter({hasText:'Matched 456'}).waitFor();
     assert.equal(await skip.innerText(),'Undo');
     await skip.tap();
-    await cycle.filter({hasText:'#457'}).waitFor();
+    await cycle.filter({hasText:'Matched 457'}).waitFor();
     await skip.tap();
-    await cycle.filter({hasText:'#456'}).waitFor();
+    await cycle.filter({hasText:'Matched 456'}).waitFor();
     assert.equal(await preview.locator('.fs-aa-eligible').innerText(),'7 eligible');
     await preview.locator('.fs-aa-drop').tap();
     const forward=preview.locator('.fs-aa-page-forward'),back=preview.locator('.fs-aa-page-back');
@@ -175,7 +193,7 @@ async function setup(high=false){
      if(seen.length)await forward.tap();
      assert.equal(await preview.locator('.fs-aa-page-range').innerText(),range);
      seen.push(...await players.allTextContents());
-     assert.match(await cycle.innerText(),/#456/);
+     assert.match(await cycle.innerText(),/Matched 456/);
     }
     assert.deepEqual(seen,[456,461,462,463,464,465,466].map(id=>'Matched '+id+' #'+id));
     assert(await forward.isDisabled());await back.tap();
@@ -189,7 +207,7 @@ async function setup(high=false){
     const before=await cycle.innerText();
     await page.waitForFunction(t=>document.querySelector('.fs-aa-next')?.innerText!==t,before);
     await cycle.filter({hasText:'Open Next'}).waitFor({timeout:8500});
-    assert.match(await cycle.innerText(),/#457.*FF 1.40/);
+    assert.match(await cycle.textContent(),/Matched 457.*FF 1\.40/);
     for(const key of ['own FF','get-stats'])assert.equal(await page.evaluate(k=>calls.filter(x=>x===k).length,key),1);
    }else if(phase==='switch'||phase==='preload'){
     const bar=page.locator('.fs-aa-bar:visible');
@@ -206,7 +224,7 @@ async function setup(high=false){
      assert.deepEqual(await page.evaluate(()=>batch.slice().sort()),[456,457,459,460,461,777]);
      assert.equal(await page.evaluate(()=>calls.filter(x=>x==='get-stats').length),1);
     }
-    assert.match(await cycle.innerText(),/#457.*FF 1.40/);
+    assert.match(await cycle.textContent(),/Matched 457.*FF 1\.40/);
     await preview.locator('.fs-aa-drop').tap();
     await preview.locator('.fs-aa-mode[aria-label=mug]').tap();
     await bar.locator('.fs-aa-current-mode').filter({hasText:'Mug'}).waitFor();
@@ -218,7 +236,7 @@ async function setup(high=false){
     assert(!await page.evaluate(()=>calls.includes('get-stats')));
    }else{
     await cycle.filter({hasText:'Open Next'}).waitFor();
-    assert.match(await cycle.innerText(),/#457.*FF 1.40/);
+    assert.match(await cycle.textContent(),/Matched 457.*FF 1\.40/);
     assert.equal(await cycle.isEnabled(),true);
     assert.equal(await preview.locator('.fs-aa-war-person').innerText(),'Matched 457 #457');
     assert.equal(await preview.locator('.fs-aa-eligible').innerText(),'3 eligible');
@@ -227,7 +245,7 @@ async function setup(high=false){
     assert.equal(page.url(),'https://www.torn.com/gym.php');
     await preview.locator('.fs-aa-drop').tap();
     await preview.locator('.fs-aa-cycle').tap();
-    await cycle.filter({hasText:'#456'}).waitFor();
+    await cycle.filter({hasText:'Matched 456'}).waitFor();
     const rows=preview.locator('.fs-aa-lineup-row:visible');
     assert.deepEqual(await rows.locator('.fs-aa-person').allTextContents(),['Matched 456 #456','Matched 461 #461','Matched 457 #457']);
     assert.equal(await rows.locator('.fs-aa-visit:enabled').count(),3);
@@ -353,6 +371,7 @@ async function setup(high=false){
   console.log('Navigation with a stalled reservation (ms)',Date.now()-start);
   await load();
   await next.filter({hasText:'Fighting'}).waitFor();
+  assert.equal(await header.getAttribute('data-header-display'),'minimal');
   assert(await next.isDisabled());assert(await retal.isHidden());
   await next.filter({hasText:'Next #456'}).waitFor();
   assert.equal(await page.evaluate(()=>calls.includes('war-pick')),false);

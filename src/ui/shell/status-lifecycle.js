@@ -77,7 +77,7 @@ function fsStopStickyPresentation(){
  barHost.style.removeProperty('--fs-sticky-command-shift');
 }
 function fsSyncCompactHeaderStickiness(){
- const prefs=fsHeaderDisplayPrefs(),preferred=prefs.mode;
+ const prefs=fsPageHeaderPrefs(fsHeaderDisplayPrefs(),identity?.id),preferred=prefs.mode;
  if(!barResuming&&barHost.dataset.headerDisplay!==preferred)barHost.dataset.headerDisplay=preferred;
  if(barHost.dataset.localOnly==='true'||!prefs.sticky||!barHost.isConnected||barHost.hidden||barResuming||!panel.hidden){fsStopStickyPresentation();return;}
  const headers=[...document.querySelectorAll('#headerroot,#header-root,#header,[role="banner"]')].filter(n=>!n.closest('#factionstaxx-root,#factionstaxx-status-host')&&n.getClientRects().length);

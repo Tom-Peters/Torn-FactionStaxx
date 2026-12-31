@@ -36,7 +36,7 @@ test('verified and cached header read the same local style, no change to live au
  const values=new Map([['fs-header-display-v1:123',JSON.stringify({mode:'minimal'})]]),ctx={identity:{id:123},statusBarAllowed:()=>false,localStorage:{getItem:k=>values.get(k)}};
  const api=vm.runInNewContext(body+'\n({live:fsHeaderDisplayPrefs,cached:fsReadLocalHeaderDisplay})',ctx);
  assert.equal(api.live().mode,'compact');assert.equal(api.cached(123).mode,'minimal');assert.equal(api.cached(456).mode,'compact');
- const resume=read('src/ui/shell/status-resume.js');assert.match(resume,/headerPrefs=fsReadLocalHeaderDisplay\(resume\.id\);barHost\.dataset\.headerDisplay=headerPrefs\.mode;fsHeaderStyleSelect\.value=fsHeaderStyleChoice\(headerPrefs\)/);assert.match(resume,/barPlan.textContent='';/);
+ const resume=read('src/ui/shell/status-resume.js');assert.match(resume,/headerPrefs=fsPageHeaderPrefs\(fsReadLocalHeaderDisplay\(resume\.id\),resume\.id\);barHost\.dataset\.headerDisplay=headerPrefs\.mode;fsHeaderStyleSelect\.value=fsHeaderStyleChoice\(headerPrefs\)/);assert.match(resume,/barPlan.textContent='';/);
 });
 test('native gym toolbar uses existing registration and scope, never enables dormant preference transport',()=>{
  const s=read('src/features/training/gym-summary.js').split('// Production contextual toolbar:')[1];
@@ -65,4 +65,23 @@ test('Static is a compact preset that preserves chain warnings and honours save 
  save=true;pick('full');assert.equal(choice(prefs),'full');assert.equal(prefs.sticky,false);
  pick('compact');assert.equal(choice(prefs),'compact');assert.equal(prefs.sticky,true);
  assert.equal(prefs.chainWarning,45);
+});
+
+test('Attack page layout is temporary and scoped to a single player and destination',()=>{
+ const source=read('src/ui/shell/status-structure.js'),style={mode:'compact',sticky:false,chainWarning:60};
+ const ctx={URLSearchParams,location:{pathname:'/page.php',search:'?user2ID=456&sid=attack'},identity:{id:123},
+  barResuming:false,statusBarAllowed:()=>true,fsHeaderDisplayPrefs:()=>style,fsHeaderStyleSelect:{value:'full'},
+  fsSaveHeaderDisplayPrefs:()=>assert.fail('attack page wrote a global preference'),
+  barHost:{style:{removeProperty(){}}},paintStatusBar(){},fsRefreshHeaderDisplaySettings(){}};
+ const page=vm.runInNewContext(source.slice(source.indexOf('function fsHeaderStyleChoice'),source.indexOf('const barData='))+'\nfsPageHeaderPrefs',ctx);
+ const current=()=>page(style,ctx.identity.id);
+ assert.deepEqual({...current()},{...style,mode:'minimal'});
+ ctx.fsHeaderStyleSelect.onchange();assert.equal(current().mode,'full');
+ ctx.identity.id=124;assert.equal(current().mode,'minimal');
+ ctx.fsHeaderStyleSelect.onchange();assert.equal(current().mode,'full');
+ ctx.location.search='?sid=attack&user2ID=457';assert.equal(current().mode,'minimal');
+ for(const search of ['?sid=attackLog','?sid=attack&sid=other','']){
+  ctx.location.search=search;assert.equal(current(),style);
+ }
+ ctx.location={pathname:'/gym.php',search:'?sid=attack'};assert.equal(current(),style);
 });

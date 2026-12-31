@@ -568,7 +568,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   preview.hidden=true;preview.textContent='';
   if(root.hidden)return;
   updateList();
-  const split=l?.placement==='split';next.hidden=!split;save.hidden=!split||(commandStrip!==true&&(l?.inlineSave!==true||cs?.visible!==true));
+  const split=l?.placement==='split';next.hidden=!split;save.hidden=!split||cs?.visible!==true||commandStrip!==true&&l?.inlineSave!==true;
   if(retaliation){const available=split&&r?.canOpen===true&&r.queueMode==='retaliation'&&positive(r.targetId)&&Number.isFinite(r.ff);retaliation.hidden=!available;retaliation.disabled=!available;retaliation.title=available?'Retaliation, FF '+r.ff.toFixed(2)+'; hospitalise manually':'Retaliation unavailable';retalLabel.textContent=available&&r.war?'Retal '+r.remaining+'s':'Retal';
    if(available&&r.war)retaliation.title='Possible retaliation · '+r.name+' · FF '+r.ff.toFixed(2)+' · '+r.remaining+'s · Hospitalise manually';
    retaliation.setAttribute('aria-label',retaliation.title);}
@@ -737,7 +737,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    next.disabled=menuNext.disabled=saving||!w.canVisit;
    label.textContent=w.active?'Fighting':w.canVisit?'Open Next':'War';
    menuSkip.hidden=split||!view.canSkip;
-   meta.textContent=t?'#'+t.id+' · FF '+t.ff.toFixed(2):w.reason;
+   meta.textContent=t?'FF '+t.ff.toFixed(2):w.reason;
    preview.textContent=t?t.name+' · '+w.ready.length+' matched':w.reason;
    preview.hidden=!!t;
    warHelp.textContent='Faction #'+w.opponentId+(Number.isSafeInteger(w.total)?' · '+w.total+' members':'')+
@@ -757,6 +757,14 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    meta.textContent='#'+w.previous[0].id+' · FF '+w.previous[0].ff.toFixed(2);
    detail.hidden=false;detail.textContent=w.reason+' · '+w.age+'s old';warLine.hidden=false;
    preview.hidden=true;
+  }
+  // Keep the numeric ID for the actual link and the expanded identity.
+  // Long names may shrink, but never push the FF value off the button.
+  if(w?.preview&&t&&w.canVisit&&!w.prepared&&!w.previous){
+   const metric=meta.textContent;
+   meta.replaceChildren();
+   node('span','fs-aa-pick-name',meta).textContent=t.name?.trim()||'#'+t.id;
+   node('span','fs-aa-pick-stat',meta).textContent=' · '+metric;
   }
   const reason=view.lookup||findNext?null:view.reason;
   const accessible=[...new Set([view.openStatus,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');

@@ -9,7 +9,7 @@ test('Fly follows Faction drugs, remains a manual travel-agency shortcut and fol
  assert.equal(host.children.at(-1),api.command);assert.equal(api.command.children[0],chain);assert.equal(api.command.children[1],api.actionHost);assert.equal(metric.children.length,0);assert.equal(chain.parent,api.command);
  const fly=buttons.find(b=>b.label==='Fly'),drug=buttons.findIndex(b=>b.label==='Faction drugs');assert.equal(buttons[drug+1],fly);
  assert.equal(fly.hidden,true);fly.action();assert.match(location.href,/gym\.php$/);
- api.sync();assert.equal(api.fallback.hidden,false);assert.equal(buttons.find(b=>b.label==='Attack Next').disabled,true);assert.equal(buttons.find(b=>b.label==='Save Chain').disabled,true);buttons.find(b=>b.label==='Settings').action();assert.equal(opened,1);assert.equal(fly.hidden,false);fly.action();assert.equal(location.href,'https://www.torn.com/travelagency.php');
+ api.sync();assert.equal(api.fallback.hidden,false);assert.equal(buttons.find(b=>b.label==='Attack Next').disabled,true);assert.equal(buttons.some(b=>b.label==='Save Chain'),false);buttons.find(b=>b.label==='Settings').action();assert.equal(opened,1);assert.equal(fly.hidden,false);fly.action();assert.equal(location.href,'https://www.torn.com/travelagency.php');
  location.href='https://www.torn.com/gym.php';war=true;api.sync();assert.equal(fly.hidden,true);fly.action();assert.match(location.href,/gym\.php$/);
  war=false;allowed=false;api.sync();assert.equal(fly.hidden,true);assert.equal(api.controls.hidden,true);assert.equal(api.fallback.hidden,true);buttons.find(b=>b.label==='Settings').action();assert.equal(opened,1);fly.action();assert.match(location.href,/gym\.php$/);
  allowed=true;event='event';api.sync();assert.equal(fly.hidden,true);

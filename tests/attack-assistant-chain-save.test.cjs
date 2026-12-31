@@ -23,6 +23,10 @@ function fixtures(model,layout,check){
  ['inactive war hidden',()=>!v({...input,war:{...input.war,active:false}}).visible],
  ['stale war hidden',()=>!v({...input,war:{...input.war,at:now-1001}}).visible],
  ['unknown opponent faction hidden',()=>!v({...input,war:{...input.war,opponentFactionId:null}}).visible],
+ ['Save visible during a confirmed chain',()=>v(input).visible],
+ ['Save hidden for unknown, inactive, expired, stale or foreign chains even during Hold',()=>
+  [undefined,{active:false},{endsAt:now},{at:now-1001},{actorId:2}].every(change=>['attack','hold'].every(order=>
+   !v({...input,war:{...input.war,order},chain:change&&{...input.chain,...change}}).visible))],
  ['expired chain blocked',()=>!v({...input,chain:{...input.chain,endsAt:now}}).canOpen],
  ['other actor chain blocked',()=>!v({...input,chain:{...input.chain,actorId:2}}).canOpen],
  ['stale chain blocked',()=>!v({...input,chain:{...input.chain,at:now-1001}}).canOpen],

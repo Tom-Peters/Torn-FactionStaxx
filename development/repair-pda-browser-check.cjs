@@ -834,8 +834,9 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
       await page.waitForFunction(m=>document.querySelector('#factionstaxx-status-host').dataset.headerDisplay===m,mode==='static'?'compact':mode);
       assert.equal(await bar.locator('[data-metric=reset]:visible').count(),0);
       assert.equal(await bar.locator('.fs-top-plan:visible').count(),1);
-      for(const selector of ['.fs-command-drug','.fs-command-energy','.fs-aa-next','.fs-aa-save'])
+      for(const selector of ['.fs-command-drug','.fs-command-energy','.fs-aa-next'])
        assert.equal(await bar.locator(selector+':visible').count(),1,mode+' '+selector);
+      assert.equal(await bar.locator('.fs-aa-save:visible').count(),0);
       assert.equal(await bar.locator('.fs-combat-controls:visible').count(),mode==='minimal'?0:1);
       // The attack runtime rejects a narrower basis on its next measurement.
       assert.equal(await bar.locator('.fs-command-actions').evaluate(el=>getComputedStyle(el).flexBasis),'280px');
