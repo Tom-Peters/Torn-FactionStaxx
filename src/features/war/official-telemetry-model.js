@@ -12,12 +12,14 @@
   const c=body?.chain,count=fsOfficialNumber(c?.current),timeout=fsOfficialNumber(c?.timeout),cooldown=fsOfficialNumber(c?.cooldown);
   return Number.isSafeInteger(count)&&Number.isSafeInteger(timeout)?{count,timeout,cooldown}:null;
  }
- function fsParseOfficialRoster(body){
+ function fsParseOfficialRoster(body,withNames=false){
   if(!body?.members||typeof body.members!=='object')return null;
   const out=new Map();
   for(const p of fsOfficialRows(body.members)){const id=Number(p.id??p.user_id??p.player_id);if(!Number.isSafeInteger(id)||id<=0)continue;
    const until=fsOfficialNumber(p.status?.until),last=fsOfficialNumber(p.last_action?.timestamp);
    out.set(id,{status:fsNativeStatus(p.status?.state),until:until>0?until*1000:null,lastAt:last>0?last*1000:null,lastStatus:String(p.last_action?.status||''),description:String(p.status?.description||''),details:String(p.status?.details||''),rawState:String(p.status?.state||''),location:String(p.location?.name||p.location||p.status?.location||''),destination:String(p.travel?.destination?.name||p.travel?.destination||p.status?.destination||'')});
+   // Optional display names stay in the foreground roster, never the shared status projection.
+   if(withNames===true&&typeof p.name==='string'&&p.name.trim())out.get(id).name=p.name.trim().slice(0,40);
   }return out.size?out:null;
  }
  function fsLiveObservedAt(body,requestedAt){const ts=Number(body?.timestamp);const at=ts>0?(ts<1e12?ts*1000:ts):0;return Number.isFinite(at)&&at>0&&at<=requestedAt?at:requestedAt;}

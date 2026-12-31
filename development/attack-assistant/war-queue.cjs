@@ -353,7 +353,7 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
    // Chain or Mug may have just used this member's shared FF batch.
    const missing=board.rows.some(t=>!f.rows.has(t.id));
    const retry=missing&&f.cooldownUntil>s.now?Math.ceil((f.cooldownUntil-s.now)/1000):0;
-   return {...base,ready,soon,seconds,target:ready[0],retry,reason:error||(retry?'FF in '+retry+'s':
+   return {...base,ready,soon,seconds,target:ready[0],retry,kickoff:s.kickoff,canVisit:!!safe&&!active&&ready.length>0,reason:error||(retry?'FF in '+retry+'s':
     missing?'FF pending':soon.length?'In hospital':'No FF match')};
   }
   // Explain a lost suggestion only from this verified snapshot. A missing
@@ -395,6 +395,17 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
   remember(s,f,ready,board.observed);
   return {...base,prepared,ready,soon,seconds,early,releases,retal:retal?{...retal,remaining:Math.ceil((retal.retaliationUntil-s.now)/1000)}:null,target:ready[0]||(claim||watching&&base.risk?null:early),reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':range.minFF===ceiling?base.ffRange:'No FF match')};
  }
+ // Before kickoff a manual tap only navigates. Re-rank against the current
+ // match and selected row, without creating a live claim or a fight record.
+ function visitMatched(actor,target,skips,war,opponent,kickoff,slot){
+  if(!id(target)||!Number.isSafeInteger(slot)||slot<0||slot>2)return false;
+  const v=view(actor,skips),token=owner,s=sync();
+  if(!s?.preview||owner!==token||!v?.preview||!v.canVisit||s.warId!==war||s.opponentId!==opponent||
+     s.kickoff!==kickoff||v.ready[slot]?.id!==target||s.now-lastOpen<1500)return false;
+  if(!openPage(target,actor))return false;
+  lastOpen=s.now;
+  return true;
+ }
  function open(actor,target,skips,war,early=false,retaliation=false){
   const v=view(actor,skips),s=sync(),pick=retaliation?v?.retal:early?v?.early:v?.target;
   if(!s||s.preview||!v?.safe||s.warId!==war||mode!=='war'||!id(target)||pick?.id!==target||s.now-lastOpen<1500)return false;
@@ -410,6 +421,6 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
   });}catch{}
   return true;
  }
- return {view,tick,open,update,mode:()=>sync()?mode:null};
+ return {view,tick,open,visitMatched,update,mode:()=>sync()?mode:null};
 }
 module.exports={rankWar,createWarQueue,estimateWar};
