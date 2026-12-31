@@ -502,7 +502,7 @@ test('Direct sample beats similar FF and missing estimates never become measured
  const {rows,f,s}=fixture(),{rankWar}=require('../development/attack-assistant/war-queue.cjs');
  const tips={previous:()=>false,lost:()=>false,similar:()=>({chance:57,wins:3,losses:2,players:3})};
  const pick=()=>rankWar(rows,f.rows,{...s,tips},{strategy:'Balanced'},new Set()).ready.find(t=>t.id===2);
- assert.equal(pick().estimate.viaFF,true);assert.equal(pick().estimate.chance,57);
+ assert.equal(pick().beaten,false);assert.equal(pick().estimate.viaFF,true);assert.equal(pick().estimate.chance,57);
  assert.equal(pick().perEnergy,null);
- rows[0].wins=3;assert.equal(pick().estimate.chance,80);assert(!pick().estimate.viaFF);
+ rows[0].wins=3;assert.equal(pick().beaten,true);assert.equal(pick().estimate.chance,80);assert(!pick().estimate.viaFF);
 });

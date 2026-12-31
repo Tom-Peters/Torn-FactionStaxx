@@ -5,10 +5,14 @@ const paint=read('status-paint-poll'),lifecycle=read('status-lifecycle');
 const energy=new Function(paint+'\nreturn fsCommandEnergyView')();
 const helpers=lifecycle.slice(lifecycle.indexOf('function fsCompactHeaderOffset'),lifecycle.indexOf('function fsSyncCompactHeaderStickiness'));
 test('personal energy prefers native and preserves stacks, threshold and unknown',()=>{
- assert.deepEqual(energy({current:24,maximum:150},{current:99,maximum:150}),{text:'24/150',tone:'danger',source:'Visible Torn energy'});
+ assert.deepEqual(energy({current:24,maximum:150},{current:99,maximum:150}),{attacks:0,text:'24/150',tone:'danger',source:'Visible Torn energy'});
  assert.equal(energy({current:25,maximum:150},null).tone,'good');
  assert.equal(energy(null,{current:1000,maximum:150}).text,'1000/150');
  assert.equal(energy(null,{current:0,maximum:150}).tone,'danger');
+ assert.equal(energy(null,null).attacks,null);
+ assert.equal(energy(null,{current:1000,maximum:150}).attacks,40);
+ assert.equal(energy({current:90,maximum:150},{current:1000,maximum:150}).attacks,3);
+ assert.equal(energy({current:25,maximum:150},null).attacks,1);
  assert.equal(energy({current:0,maximum:0},null).tone,'unknown');
 });
 test('header display preferences are account-local, bounded and permission gated',()=>{

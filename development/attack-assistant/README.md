@@ -539,3 +539,13 @@ Refs #99 and #156. Same backend and installer path. Rollback uses the v0.8.89 tr
 - Offline browser coverage includes repeated navigation, roster validation, mode changes, estimates, ranking controls, countdowns and combat transitions. Physical PDA acceptance is unverified.
 
 Refs #99 and #156. Same backend and installer URL. Rollback uses the v0.8.90 tree at 07759e505e5b388961c37751fde132eb01b9a156 via the standard release process.
+
+## v0.8.92 — Attack button details and Fastest Chain priority
+
+- During normal navigation the fallback reads Loading targets while restoring access. It remains disabled. A failed check, unavailable settings or an opt-out retains its own recovery path.
+- Open Next and Attack Next display estimated total battle stats (BS) where FFScouter provides them. A tick marks a previous personal win in available history, including when there are too few fights for a percentage. Wins against similar opponents alone never earn a tick. Expanded rows spell out the marker.
+- Choose Chain and cycle Priority to Fastest. This optional strategy sorts eligible players by increasing FF in quarter-point bands, then lowest known estimated stats in each band. Missing estimates follow known totals within a band. This is a speed estimate. Recent-loss handling and the urgent timer override still apply. The default remains Easy wins.
+- Crossed swords beside energy show the number of attacks affordable at 25 energy each, rounded down. Unknown energy has no count. No extra reads, gameplay actions or changes to eligibility.
+- Offline checks cover loading, previous wins, estimates, stacked and missing energy, queue ordering and small screens. Physical PDA acceptance remains unverified.
+
+Refs #99 and #156. Same backend and installer URL. Rollback uses v0.8.91 at c69b474f807e49195c4d2cf8089cad7410a3ecbf through the standard release process.

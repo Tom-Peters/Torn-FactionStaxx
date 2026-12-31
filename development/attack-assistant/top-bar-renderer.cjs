@@ -10,6 +10,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  function icon(parent,key){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');svg.setAttribute('class','fs-aa-icon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',paths[key]||paths.swords);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);parent.replaceChildren(svg);}
  function button(parent,cls,label){const n=node('button',cls,parent);n.type='button';n.setAttribute('aria-label',label);return n;}
  const next=button(group,'fs-aa-next','Next opponent'),nextIcon=node('span','fs-aa-icon-wrap',next),nextText=node('span','fs-aa-text',next),name=node('span','fs-aa-name',nextText),label=node('span','fs-aa-label',nextText),meta=node('span','fs-aa-meta',nextText),order=node('span','fs-aa-order',next);
+ const pick=commandStrip?node('span','fs-aa-pick-info',nextText):null;
+ if(pick)pick.hidden=true;
  const skipNow=commandStrip?button(group,'fs-aa-skip','Skip opponent'):null;
  if(skipNow)skipNow.hidden=true;
  const targets=commandStrip&&savedOpponents?button(group,'fs-aa-targets','Targets'):null;
@@ -109,7 +111,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    const e=war&&t?.estimate;
    const pct=probability(t,war);
    difficulty(row,pct);
-   place.stats.textContent=battleStats(t?.total);
+   place.stats.textContent=[t?.beaten?'✓ Beaten before':'',battleStats(t?.total)].filter(Boolean).join(' · ');
+   row.dataset.beaten=String(t?.beaten===true);
    place.stats.hidden=!place.stats.textContent;
    forecast.hidden=!e&&pct===null&&place.stats.hidden;
    chance.textContent=pct===null?(e?'Win · need 3 results':''):
@@ -302,7 +305,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    return;
   }
   if(chain){
-   queueReason.textContent=(v.urgent?'Lowest FF':v.queueSort)+' · '+t.days+'d inactive · Minimum '+summary.inactive+'d';
+   queueReason.textContent=(v.urgent?'Lowest FF':v.queueSort==='Fastest'?'Fastest · Low stats within 0.25 FF bands':v.queueSort)+' · '+t.days+'d inactive · Minimum '+summary.inactive+'d';
   }else{
    const paid=t.mugCount?t.paid+'/'+t.mugCount+' paid':'No payout history';
    const estimate=Number.isFinite(t.per25)?'Est. $'+t.per25.toLocaleString('en-US')+' / 25E':'Too few samples';
@@ -670,6 +673,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(view.queued&&view.mode==='mug'&&Number.isFinite(view.per25))preview.textContent+=' · Est. $'+view.per25.toLocaleString('en-US')+' / 25E';
   sortOutside.hidden=!view.queueSort;
   sortOutside.textContent=view.queueSort?'Priority · '+view.queueSort:'';
+  sortOutside.setAttribute('aria-label',sortOutside.textContent||'Queue priority');
   countdown(w);renderHolds(w);
   warOptions.hidden=!w||w.mode!=='war';
   const budget=view.budget;
@@ -812,6 +816,14 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    node('span','fs-aa-pick-name',meta).textContent=t.name?.trim()||'#'+t.id;
    node('span','fs-aa-pick-stat',meta).textContent=' · '+metric;
   }
+  const shown=inWar?(w.previous||w.contested?null:w.prepared||t):validNext&&!view.openStatus?outsidePick:null;
+  if(pick){
+   const total=battleStats(shown?.total);
+   pick.textContent=total?total.replace('Est. stats ','~')+' BS'+(shown.beaten?' ✓':''):shown?.beaten?'✓ Won':'';
+   pick.hidden=!pick.textContent;
+   pick.title=[total,shown?.beaten?'Previously beaten':''].filter(Boolean).join(' · ');
+   next.dataset.beaten=String(shown?.beaten===true);
+  }
   // Only a positively observed active fight collapses actions. Keep the
   // backup, chain clock and orders. Do not collapse on Start Fight or error.
   const fighting=commandStrip&&(w?.active===true||view.state==='fighting');
@@ -823,8 +835,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    drop.disabled=true;
   }
   const reason=view.lookup||findNext?null:view.reason;
-  const accessible=[...new Set([view.openStatus,battleStats(outsidePick?.total),outsidePick?.viaFF?'Similar FF results':null,pct!==null?'Estimated win '+pct+'%':null,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
-  next.setAttribute('aria-label',w?.mode==='war'?[label.textContent,identity.textContent,meta.textContent,battleStats(t?.total),t?.estimate?.viaFF?'Similar FF results':null,w.preview&&pct!==null?'Estimated win '+pct+'%':null,eligible.textContent,w.warning,warningText,preview.textContent].filter(Boolean).join(', '):accessible);
+  const accessible=[...new Set([view.openStatus,pick?.title,outsidePick?.viaFF?'Similar FF results':null,pct!==null?'Estimated win '+pct+'%':null,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
+  next.setAttribute('aria-label',w?.mode==='war'?[label.textContent,identity.textContent,meta.textContent,pick?.title,t?.estimate?.viaFF?'Similar FF results':null,w.preview&&pct!==null?'Estimated win '+pct+'%':null,eligible.textContent,w.warning,warningText,preview.textContent].filter(Boolean).join(', '):accessible);
   // PDA can keep a native tooltip visible after the button has changed.
   if(commandStrip&&(w||info||view.recheckId||findNext||view.openBusy))next.removeAttribute?.('title');
   else next.title=w?.preview?warHelp.textContent:accessible;

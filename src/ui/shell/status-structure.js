@@ -57,6 +57,7 @@ for(const [key,label] of [['drug','Drug cooldown'],['objectives','Objectives'],[
 const fsPersonalEnergyCell=make('span',null,barData,'fs-top-cell fs-command-energy');fsPersonalEnergyCell.hidden=true;
 make('span','E',fsPersonalEnergyCell,'fs-top-label');
 const fsPersonalEnergyValue=make('strong','\u2014',fsPersonalEnergyCell,'fs-top-value');
+const fsEnergyAttacks=make('span',null,fsPersonalEnergyCell,'fs-energy-attacks');fsEnergyAttacks.hidden=true;
 fsPersonalEnergyCell.setAttribute('aria-label','Personal energy unavailable');
 const barTrainCell=make('button',null,barData,'fs-top-cell');barTrainCell.type='button';barTrainCell.hidden=true;
 make('span','Trains',barTrainCell,'fs-top-label');barValues.trains=make('strong','\u2014',barTrainCell,'fs-top-value');
