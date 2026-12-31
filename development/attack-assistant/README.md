@@ -447,3 +447,13 @@ A verified active fight followed by a confirmed native result for the same oppon
 Chain and Mug automatic ranking checks up to two additional 25-player pages when a narrowed range has no known fit, or every current FF is confirmed outside the range. One personal FF offer covers at most 100 distinct players across the combined list. The selected queue length and the FFScouter cooldown stay unchanged. Reuse the first viable cached batch without requesting more pages. Stop on permission changes, invalid pages, errors or expiry. Normal renewal advances past the pages already checked.
 
 Client only. Roll back to v0.8.80 at 99b9e569fbc576f01b24fa7f6e340ca60557ad41. Browser and War traffic checks are isolated simulations. Physical PDA acceptance remains open.
+
+## 0.8.82 · War target spread, estimates and warnings
+
+Spread targets is on by default for Balanced with Online first and Auto fallback. When the board provides both primary and reserve choices, the member's own repeat threats take priority over other repeat threats. Other eligible threats stay in the queue. Explicit assignments, allocations and suppression orders take precedence. Switch Spread targets off to restore the previous repeat threat ordering. A queued tap still opens immediately. A conflict or suitability warning leaves the choice of switching with the member.
+
+Win is an estimate for the individual opponent. Use three or more decided personal results in this war, falling back to the member's recent 90-day history when available. The two sets are never added together. Use (wins + 1) / (wins + losses + 2), rounded to a percentage and limited to 1–99%. R/attack uses the current war's average earned respect, including measured zeros, when all attempts are measured and at least three outcomes are decided. Missing evidence leaves the estimate blank. Neither estimate changes eligibility.
+
+War checks the latest board for changes to the suggestion or the manually opened opponent on an idle attack page. Chain and Mug recheck the local evidence on tap. No additional requests on the opening path. Changes can still occur between updates.
+
+Client only. Roll back to v0.8.81 at 4954ba29f727967b5ecab6dba7c39669b98d4e63. Rehearsals and mobile browser tests are offline. Live War and physical PDA acceptance remain open.
