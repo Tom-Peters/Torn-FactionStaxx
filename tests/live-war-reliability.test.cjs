@@ -298,3 +298,14 @@ test('Torn pending reads coalesce before the asynchronous reservation completes'
  const a=read(url,'fixture'),b=read(url,'fixture');assert.equal(reservations,1);assert.equal(dispatches,0);release();
  const [x,y]=await Promise.all([a,b]);assert.equal(dispatches,1);assert.equal(x.timestamp,y.timestamp);assert.deepEqual(events,['shared','dispatched']);
 });
+
+test('Pre-war roster reuse retains bounded display names only when requested',()=>{
+ const code=part(' function fsOfficialNumber(',' function fsLiveContext(');
+ const parse=new Function('const fsNativeStatus=v=>v;'+code+'return fsParseOfficialRoster;')();
+ const body={members:{123:{name:'  Matched player  '},456:{name:'x'.repeat(100)},789:{name:42}}};
+ assert.equal(parse(body).get(123).name,undefined);
+ const rows=parse(body,true);
+ assert.equal(rows.get(123).name,'Matched player');
+ assert.equal(rows.get(456).name.length,40);
+ assert.equal(rows.get(789).name,undefined);
+});

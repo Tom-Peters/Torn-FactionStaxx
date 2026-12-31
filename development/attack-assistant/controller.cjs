@@ -32,7 +32,7 @@ function createAttackController(d){
    }
    Object.assign(view,{warInfo:war,mode:war.mode,queueMode:war.mode,targetId:t?.id??null,
     canOpen:!!t&&war.safe,canSkip:!!t&&!war.preview,count:war.ready.length,ff:t?.ff??null,
-    state:war.active?'fighting':t&&war.safe?'ready':'checking',reason:war.preview?'Preview only':t?'Torn checks availability':war.reason});
+    state:war.active?'fighting':t&&war.safe?'ready':'checking',reason:war.preview&&t?'Open attack page manually':t?'Torn checks availability':war.reason});
   }
   if(commandStrip===true&&id(view.targetId)&&['chain','mug'].includes(view.queueMode)&&view.mode===view.queueMode){
    const target=s.targets?.[view.queueMode]?.find(t=>t.id===view.targetId);
@@ -202,6 +202,12 @@ function createAttackController(d){
    if(a.kind==='queue-sort'&&a.mode===m.view.mode&&m.view.queueSort){
     const ok=savedOpponents.priority(a.actorId,a.mode,true);
     refresh();return !!ok;
+   }
+   if(a.kind==='war-visit'){
+    if(!war?.preview||!war.canVisit||war.mode!=='war'||a.mode!=='war'||a.war!==war.war||
+       a.opponent!==war.opponentId||a.kickoff!==war.kickoff||!['next','lineup'].includes(a.source)||
+       a.source==='next'&&a.slot!==0||war.ready[a.slot]?.id!==a.targetId)return false;
+    return savedOpponents.warQueue.visitMatched(a.actorId,a.targetId,s.skips,a.war,a.opponent,a.kickoff,a.slot);
    }
    if(a.kind==='war-cycle'){
     if(!war?.preview||a.war!==war.war||a.mode!=='war'||a.targetId!==war.target?.id)return false;

@@ -78,6 +78,7 @@ async function setup(high=false){
  window.PDA_httpPost=async(url,h,body)=>{
   const req=JSON.parse(body),at=Date.now();calls.push(req.action);
   if(preview==='preload'&&req.action==='list'){await roster;await new Promise(r=>setTimeout(r,100));}
+  if(preview&&['war-board','war-pick','war-finish','claim'].includes(req.action))sessionStorage.setItem('premature',req.action);
   const unavailable=sessionStorage.getItem('unavailable');
   if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',summary:{wins:3,losses:0,attempts:3,measured:3,earned:6,retals:1,retalMeasured:3},
    claimed:sessionStorage.getItem('collision')?[{id:456,until:at+28000},{id:999,until:at+12000}]:[],
@@ -120,7 +121,7 @@ async function setup(high=false){
     assert(!await page.evaluate(()=>calls.includes('own FF')||calls.includes('get-stats')));
     const before=await cycle.innerText();
     await page.waitForFunction(t=>document.querySelector('.fs-aa-next')?.innerText!==t,before);
-    await cycle.filter({hasText:'Next preview'}).waitFor({timeout:8500});
+    await cycle.filter({hasText:'Open Next'}).waitFor({timeout:8500});
     assert.match(await cycle.innerText(),/#457.*FF 1.40/);
     for(const key of ['own FF','get-stats'])assert.equal(await page.evaluate(k=>calls.filter(x=>x===k).length,key),1);
    }else if(phase==='switch'||phase==='preload'){
@@ -132,9 +133,9 @@ async function setup(high=false){
      await cycle.filter({hasText:/FF in [0-9]+s/}).waitFor();
      assert(await cycle.isDisabled());
      assert.equal(await page.evaluate(()=>calls.filter(x=>x==='get-stats').length),1);
-     await cycle.filter({hasText:'Next preview'}).waitFor({timeout:70000});
+     await cycle.filter({hasText:'Open Next'}).waitFor({timeout:70000});
     }else{
-     await cycle.filter({hasText:'Next preview'}).waitFor({timeout:3000});
+     await cycle.filter({hasText:'Open Next'}).waitFor({timeout:3000});
      assert.deepEqual(await page.evaluate(()=>batch.slice().sort()),[456,457,459,460,461,777]);
      assert.equal(await page.evaluate(()=>calls.filter(x=>x==='get-stats').length),1);
     }
@@ -149,16 +150,23 @@ async function setup(high=false){
     assert(await cycle.isDisabled());
     assert(!await page.evaluate(()=>calls.includes('get-stats')));
    }else{
-    await cycle.filter({hasText:'Next preview'}).waitFor();
+    await cycle.filter({hasText:'Open Next'}).waitFor();
     assert.match(await cycle.innerText(),/#457.*FF 1.40/);
-    await cycle.tap();
-    await cycle.filter({hasText:'#456'}).waitFor();
+    assert.equal(await cycle.isEnabled(),true);
+    assert.equal(await preview.locator('.fs-aa-war-person').innerText(),'Matched 457 #457');
+    assert.equal(await preview.locator('.fs-aa-eligible').innerText(),'3 eligible');
+    assert.match(await preview.locator('.fs-aa-war-detail').innerText(),/Release [12]:[0-5][0-9]/);
+    await cycle.evaluate(b=>b.click());
+    assert.equal(page.url(),'https://www.torn.com/gym.php');
     await preview.locator('.fs-aa-drop').tap();
+    await preview.locator('.fs-aa-cycle').tap();
+    await cycle.filter({hasText:'#456'}).waitFor();
     const rows=preview.locator('.fs-aa-lineup-row:visible');
-    assert.deepEqual(await rows.locator('.fs-aa-person').allTextContents(),['Matched 456','Matched 461','Matched 457']);
-    assert.equal(await rows.locator('button,a').count(),0);
+    assert.deepEqual(await rows.locator('.fs-aa-person').allTextContents(),['Matched 456 #456','Matched 461 #461','Matched 457 #457']);
+    assert.equal(await rows.locator('.fs-aa-visit:enabled').count(),3);
     assert.match(await preview.innerText(),/Faction #987 · 6 members/);
-    assert.match(await preview.innerText(),/Attacks locked/);
+    assert.doesNotMatch(await preview.innerText(),/preview|attacks locked/i);
+    assert.match(await preview.innerText(),/Before kickoff/);
     assert.equal(await preview.locator('.fs-aa-retal:visible,.fs-aa-war-hide:visible').count(),0);
     for(const width of [320,360,390]){
      await page.setViewportSize({width,height:780});
@@ -175,14 +183,22 @@ async function setup(high=false){
    assert.deepEqual(await page.evaluate(()=>calls.filter(x=>['war-board','war-pick','war-finish','claim'].includes(x))),[]);
    assert.equal(page.url(),'https://www.torn.com/gym.php');
    assert.deepEqual(errors,[]);
-   console.log('PASS matched preview',phase);
+   if(phase==='preparing'||phase==='stacking'){
+    const fromRow=phase==='stacking';
+    if(fromRow)await preview.locator('.fs-aa-visit').nth(1).tap();
+    else {await preview.locator('.fs-aa-drop').tap();await cycle.tap();}
+    await page.waitForURL('**/loader.php?sid=attack&user2ID='+(fromRow?461:456),{timeout:1800});
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('premature')||sessionStorage.getItem('fixture-lease')),null);
+    await page.goto('https://www.torn.com/gym.php');
+   }
+   console.log('PASS matched War',phase);
    await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
    await page.reload();
   }
   await page.goto('https://www.torn.com/index.php');
   await load();
   const bar=page.locator('.fs-aa-bar:visible'),next=bar.locator('.fs-aa-next'),drop=bar.locator('.fs-aa-drop');
-  await next.filter({hasText:'Online'}).waitFor();
+  await next.filter({hasText:'Win ~80%'}).waitFor();
   assert.equal(await bar.locator('.fs-aa-war-warning').innerText(),'HOLD');
   assert(await next.isEnabled());
   const retal=bar.locator('.fs-aa-retal');
@@ -190,8 +206,8 @@ async function setup(high=false){
   assert.match(await retal.getAttribute('aria-label'),/Member 456/);
   await drop.tap();
   const lineup=bar.locator('.fs-aa-lineup-row:visible');
-  assert.deepEqual(await lineup.locator('.fs-aa-person').allTextContents(),['Member 457','Member 456','Member 459']);
-  assert.equal(await lineup.locator('button,a').count(),0);
+  assert.deepEqual(await lineup.locator('.fs-aa-person').allTextContents(),['Member 457 #457','Member 456 #456','Member 459 #459']);
+  assert.equal(await lineup.locator('button:visible,a:visible').count(),0);
   assert.deepEqual(await bar.locator('.fs-aa-metric strong').allTextContents(),['3W / 0L','6.00','0.080','1']);
   assert.match(await lineup.first().innerText(),/Win ~80%/);
   assert.match(await lineup.first().innerText(),/~2.00 R\/attack/);
@@ -205,7 +221,7 @@ async function setup(high=false){
   await spread.tap();await spread.filter({hasText:'On'}).waitFor();
   const released=bar.locator('.fs-aa-release-row');
   assert.equal(await released.locator('.fs-aa-person').innerText(),'Member 458');
-  assert.match(await released.locator('b').innerText(),/^[1-9]s$/);
+  assert.match(await released.locator('b').innerText(),/^0:0[1-9]$/);
   const alertToggle=bar.locator('button[aria-label^="hospital"]');
   assert.equal(await alertToggle.getAttribute('aria-pressed'),'false');
   await alertToggle.tap();
@@ -215,9 +231,9 @@ async function setup(high=false){
   await fallback.tap();await fallback.filter({hasText:'Fallback off'}).waitFor();
   await bar.locator('.fs-aa-war-hide').tap();
   await next.filter({hasText:'Offline'}).waitFor();
-  assert.deepEqual(await lineup.locator('.fs-aa-person').allTextContents(),['Member 456','Member 459','Member 460']);
+  assert.deepEqual(await lineup.locator('.fs-aa-person').allTextContents(),['Member 456 #456','Member 459 #459','Member 460 #460']);
   await bar.locator('.fs-aa-war-restore').tap();
-  await next.filter({hasText:'Online'}).waitFor();
+  await next.filter({hasText:'Win ~80%'}).waitFor();
   await bar.getByText('Mug',{exact:true}).tap();
   await next.filter({hasText:'Open Next'}).waitFor();
   await page.reload();await load();
@@ -244,7 +260,7 @@ async function setup(high=false){
   assert.equal(await alertToggle.getAttribute('aria-pressed'),'true');
   await fallback.tap();await fallback.filter({hasText:'Auto fallback'}).waitFor();
   await drop.tap();
-  await next.filter({hasText:'Online'}).waitFor();
+  await next.filter({hasText:'Win ~80%'}).waitFor();
   const start=Date.now();
   await next.tap();
   await page.waitForURL('**/loader.php?sid=attack&user2ID=457',{timeout:1500});
@@ -304,7 +320,7 @@ async function setup(high=false){
   await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
   await page.goto('https://www.torn.com/index.php');
   await page.evaluate(setup,true);await page.addScriptTag({content:installer});
-  await next.filter({hasText:'Online'}).waitFor();
+  await next.filter({hasText:'Win ~80%'}).waitFor();
   for(const mode of ['War','Chain','Mug']){
    if(mode!=='War'){
     await bar.getByText(mode,{exact:true}).first().tap();

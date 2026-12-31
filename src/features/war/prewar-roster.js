@@ -21,7 +21,7 @@
    try{
     const body=await fsReadWarRoster(id,()=>fsPrewarRosterContext()===key&&fsPrewarRosterScope===key);
     if(fsPrewarRosterContext()!==key||fsPrewarRosterScope!==key)return;
-    const parsed=fsParseOfficialRoster(body);
+    const parsed=fsParseOfficialRoster(body,item===fsPrewarRosterReads.roster);
     if(parsed){item.value=parsed;item.observedAt=fsLiveObservedAt(body,now);for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(item===fsPrewarRosterReads.roster?'roster':'friendly',parsed,item.observedAt);}
    }catch{/* Keep display history separate from fresh observations. */}
   }));}finally{

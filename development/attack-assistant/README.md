@@ -479,3 +479,14 @@ War keeps the retry deadline for an unavailable owner check independently of boa
 - During a roster or owner budget wait, up to three recently verified War suggestions can remain visible for up to 180 seconds from the roster observation. They carry no opening, cycling, reservation, early-release or retaliation action. Scope changes invalidate the display and a new board removes unavailable entries.
 - Regression coverage includes both roster/FF arrival orders, live and pre-war wait handling, owner isolation, local budget expiry and Gym polling. Use the compact War browser check with mocked services. Device and live-match acceptance remain separate.
 - Refs #99 and #156. Roll back by restoring the tested v0.8.84 tree at eab8ae9767c01cd3d9f55448349577d8991c22e0 through the existing installer path. No server or schema change.
+
+## v0.8.86 — Manual pre-war navigation
+
+This revision supersedes the pre-kickoff navigation restriction from v0.8.83. With a confirmed match during preparation or stacking, **Open Next** and **Open** on a visible lineup row navigate directly to that player's Torn attack page. The user chooses whether to fight. **Show next** rotates the lineup locally. Energy does not gate navigation.
+
+- A trusted tap rechecks admission, current match, kickoff, FF scope, current eligibility, displayed position and page state. The matched path cannot claim targets, write a reservation trail or submit combat actions. Last verified rows remain read-only. Once the match starts the live board must provide its own targets.
+- Show player names where supplied alongside IDs, current eligible count, and minute/second hospital timers. Keep names on the in-memory opponent roster. No additional lookups. A missing name falls back to the ID.
+- The existing personal estimate appears beside FF when at least three results are available. No percentage is inferred from FF alone.
+- The compact browser test intercepts all navigation offline. It covers both pre-war controls, synthetic clicks, cooldowns, mode changes, live War, Chain and Mug. Queue tests cover single-target navigation, wrong rows, expiry and kickoff. Physical PDA acceptance remains separate.
+
+Refs #99 and #156. No backend, schema or URL change. Rollback uses the v0.8.85 tree from 1447ffb36540faf84c3442b12446dc400e5a3e9f via the existing release path.

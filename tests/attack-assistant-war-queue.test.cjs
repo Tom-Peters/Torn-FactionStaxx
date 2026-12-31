@@ -277,7 +277,7 @@ test('Idle destination explains hospital, stale data and missed availability sep
  for(const state of ['unknown','active','finished']){screen.state=state;assert.equal(read().risk,undefined);}
  assert.deepEqual(calls,['war-board','page 2','war-pick']);
 });
-test('preview cycles locally without early links, leases, alerts or changing live settings',async()=>{
+test('cycling locally does not open a page, create leases, send alerts or change live settings',async()=>{
  const {s,io,q,read,rows,calls,screen}=fixture();
  Object.assign(s,{preview:true,kickoff:s.now+600000});
  let reads=0;
@@ -362,6 +362,7 @@ for(const preview of [false,true])test('Last verified rows during a roster wait 
  assert.equal(v.age,60);assert.equal(v.previous[0].id,first.id);assert.equal(v.previous[0].ff,first.ff);
  assert.equal(v.safe,false);assert.deepEqual(v.ready,[]);assert.equal(v.target,undefined);
  assert.equal(v.early,undefined);assert.equal(v.retal,undefined);assert.equal(q.open(1,first.id,[],21),false);
+ assert.equal(q.visitMatched(1,first.id,[],21,91,s.kickoff,0),false);
  s.now+=120001;assert.equal(q.view(1).previous,undefined);
 });
 test('Viewer waits retain display only for the same account, FF owner, match and permission scope',async()=>{
@@ -380,5 +381,48 @@ test('Viewer waits retain display only for the same account, FF owner, match and
   if(change in f||change==='combatEpoch')f[change]=change==='consent'?false:'different';
   else s[change]=99;
   assert.equal(q.view(s.actorId)?.previous,undefined,change);
+ }
+});
+
+async function matchedQueue(){
+ const ctx=fixture(),{s,q,io,rows}=ctx;
+ Object.assign(s,{preview:true,kickoff:s.now+3600000});
+ io.preview=async()=>({version:1,actorId:1,warId:21,opponentId:91,at:s.now,observed:s.now,rows,total:rows.length});
+ await q.tick();
+ const kickoff=s.kickoff;
+ return {...ctx,visit:(target,slot=0)=>q.visitMatched(1,target,[],21,91,kickoff,slot)};
+}
+test('Manual matched opening works with one eligible player and zero energy without a claim or a saved trail',async()=>{
+ const {s,q,rows,calls,read,visit,io}=await matchedQueue();
+ s.energy=0;rows.splice(1);
+ assert.equal(read().ready.length,1);assert.equal(read().canVisit,true);
+ assert.equal(visit(2),true);assert.equal(visit(2),false);
+ assert.equal(io.read('fs-aa-war-trail-1'),undefined);
+ await q.tick();assert.deepEqual(calls,['page 2']);
+});
+test('Matched links open only the displayed slot and never substitute a different target',async()=>{
+ const {q,read,calls,visit,s}=await matchedQueue();
+ const [first,second]=read().ready;
+ assert.equal(visit(second.id),false);assert.equal(visit(first.id,3),false);
+ assert.equal(visit(7,1),false);
+ assert.equal(q.visitMatched(1,first.id,[],21,92,s.kickoff,0),false);
+ assert.equal(q.visitMatched(2,first.id,[],21,91,s.kickoff,0),false);
+ assert.equal(q.visitMatched(1,first.id,[],99,91,s.kickoff,0),false);
+ assert.equal(visit(second.id,1),true);s.now+=1600;
+ assert.equal(q.update('cycle',{target:first.id,war:21}),true);
+ assert.equal(visit(first.id),false);assert.equal(visit(second.id),true);
+ assert.deepEqual(calls,['page '+second.id,'page '+second.id]);
+});
+test('Matched links recheck freshness, FF access, fight safety and fixture before navigation',async()=>{
+ for(const change of [
+  ({s})=>s.now+=91000,({s})=>s.kickoff=s.now,({s})=>s.kickoff++,({s})=>s.opponentId++,
+  ({s})=>s.preview=false,({s})=>s.auth='changed',({s})=>s.pageToken='changed',
+  ({f})=>f.consent=false,({f})=>f.cacheScope='changed',({f})=>f.rows.delete(2),
+  ({screen})=>Object.assign(screen,{ordinary:false,state:'active'}),
+  ({screen})=>Object.assign(screen,{ordinary:false,state:'unknown'}),
+  ({rows,s})=>rows[0].until=s.now+60000
+ ]){
+  const ctx=await matchedQueue();assert.equal(ctx.read().target.id,2);
+  change(ctx);assert.equal(ctx.visit(2),false,String(change));assert.deepEqual(ctx.calls,[]);
  }
 });

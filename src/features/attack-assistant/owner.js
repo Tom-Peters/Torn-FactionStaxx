@@ -255,15 +255,14 @@ async function fsAttackPreviewRoster(s,live,passive=false){
  const body=prior?null:passive?await fsReadTornUrl('https://api.torn.com/v2/faction/'+s.opponentId+'/members',PDA_KEY,false,null,allowed,'war-preload'):
   await fsReadWarRoster(s.opponentId,allowed);
  if(!allowed())return null;
- const roster=prior||fsParseOfficialRoster(body);
+ const roster=prior||fsParseOfficialRoster(body,true);
  if(!roster||roster.size>250||roster.has(s.actorId))return null;
- const names=new Map(fsOfficialRows(body?.members).map(m=>[Number(m.id??m.user_id??m.player_id),m.name]));
  const at=Date.now(),observed=prior?prior.values().next().value.observedAt:fsLiveObservedAt(body,s.now);
  const rows=[];
  for(const [id,p] of roster){
   if(p.status!=='ready'&&!(p.status==='hospital'&&p.until>at))continue;
-  const name=names.get(id),status=p.lastStatus.toLowerCase();
-  rows.push({id,name:typeof name==='string'&&name.trim()?name.trim().slice(0,40):'#'+id,
+  const status=p.lastStatus.toLowerCase();
+  rows.push({id,name:p.name||'#'+id,
    online:status==='online',activityKnown:['online','idle','offline'].includes(status),
    until:p.status==='hospital'?p.until:0,hits:0,wins:0,losses:0});
  }
