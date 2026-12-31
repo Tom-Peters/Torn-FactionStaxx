@@ -549,3 +549,14 @@ Refs #99 and #156. Same backend and installer URL. Rollback uses the v0.8.90 tre
 - Offline checks cover loading, previous wins, estimates, stacked and missing energy, queue ordering and small screens. Physical PDA acceptance remains unverified.
 
 Refs #99 and #156. Same backend and installer URL. Rollback uses v0.8.91 at c69b474f807e49195c4d2cf8089cad7410a3ecbf through the standard release process.
+
+## v0.8.93 — Faster matched War navigation and combat estimates
+
+- During preparation, a verified War selection from the same tab can populate the next attack page while the usual preferences GET runs. A new account, permission and match check still precedes it. The signed selection expires after 30 seconds and is scoped to the session, owner, key, access signature, faction, match and kickoff. Excluded-player lists are never stored here. An invalid record, changed schedule, settings write or failed refresh invalidates the shortcut. Live War still requires the current board and normal preferences. On attack pages the GET can run alongside slower reports.
+- Show the personal energy reading as soon as the bars response arrives. Below 25 energy, display the estimated wait for 25 using Torn's tick time, interval and increment. Missing, expired or conflicting data gives no prediction. This does not change eligibility or request extra data.
+- Chain switches to Fastest below the existing threshold (60 seconds by default) and reverts afterwards. The chosen timer or Off is respected. Within a quarter-point FF band, Fastest favours repeat wins and then lower known estimated stats. Prior loss handling and personal limits still apply.
+- Two ticks indicate three consecutive direct wins within 30 days and a current FF of 1.50 or less. The device keeps a per-player expiry timestamp in existing bounded personal hints. A setback clears the streak. No new fight logs, income or personal stats are persisted.
+- The War button shows estimated respect per attempt when the existing complete-history calculation supports it. A warning triangle marks estimated opponent totals at least twice the viewer's recent verified total. When totals cannot be compared, the triangle indicates high FF (2.50 or above). The expanded queue explains which reason applies.
+- Offline PDA coverage includes blocked preferences and cooldown responses, altered data and kickoff, expired preferences, estimated respect, warning states, streaks and urgent Chain ordering. Physical PDA performance remains unverified.
+
+Refs #99 and #156. Same backend and installer path. Rollback uses the v0.8.92 tree at 88bb2b3f208fad8719b1ff6f76adc91e04be2a1c through the standard release process.

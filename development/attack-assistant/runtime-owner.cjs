@@ -79,7 +79,12 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
  }
  // The existing request scheduler or explicit Settings action chooses when
  // to load a record. Shell ticks cannot independently fetch preferences.
- async function load(kind){const e=ensure();if(!e||!['preferences','seeds','contribution'].includes(kind))return false;return await e.runtime.load(kind)===true&&e.scope.isCurrent();}
+ async function load(kind,verifiedRecord){
+  const e=ensure();if(!e||!['preferences','seeds','contribution'].includes(kind))return false;
+  if(await e.runtime.load(kind)!==true||!e.scope.isCurrent())return false;
+  if(kind==='preferences'&&typeof verifiedRecord==='function')verifiedRecord(e.runtime.snapshot()?.preferenceRecord);
+  return true;
+ }
  // Diagnostics are passive: never create a runtime or refresh a provider.
  function diagnosticSnapshot(){
   const e=entry;
@@ -108,9 +113,9 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
    return {actorId:raw.actorId,epoch:raw.epoch,at:Number.isSafeInteger(d.at)&&d.at>0?d.at:null,sources,native};
   }catch{return null;}
  }
- function acceptPreferences(record,at){
+ function acceptPreferences(record,at,provisional=false){
   const e=ensure();if(!e||!e.scope.isCurrent())return false;
-  try{return e.runtime.acceptPreferences(record,at)===true&&e.scope.isCurrent();}catch{return false;}
+  try{return e.runtime.acceptPreferences(record,at,provisional)===true&&e.scope.isCurrent();}catch{return false;}
  }
  function readNativeProjection(){
   const e=entry;if(!e?.scope.isCurrent())return null;

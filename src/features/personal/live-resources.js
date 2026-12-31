@@ -79,7 +79,18 @@ async function readLiveResources(player,force=false){
  if(resourcePending?.player===player&&resourcePending.epoch===epoch)return resourcePending.task;
  const read=fsDrugRead={player,epoch,started:Date.now(),sample:null,retryAt:0};
  const task=(async()=>{
-  const [bars,cd]=await Promise.allSettled([tornRead('bars'),tornRead('cooldowns').then(body=>{
+  // The cooldown selection can be slow. Publish the original bar sample
+  // immediately for display only, retaining its original observation time.
+  const [bars,cd]=await Promise.allSettled([tornRead('bars').then(body=>{
+   if(fsDrugOwned(read)){
+    const sample=parseLiveResources(body,null);
+    if(sample?.energy){
+     read.bars=sample;
+     try{if(!document.hidden&&!barResuming&&!barHost.hidden&&typeof fsPaintCommandTelemetry==='function')fsPaintCommandTelemetry(sample.at);}catch{}
+    }
+   }
+   return body;
+  }),tornRead('cooldowns').then(body=>{
    fsReceiveDrug(read,body);
    return body;
   })]);
@@ -92,6 +103,7 @@ async function readLiveResources(player,force=false){
    }
   }
   if(!data)throw Error('Resource selections unavailable');
+  if(read.bars)data.energyAt=read.bars.at;
   if(read.sample)data.drugReadyAt=read.sample.readyAt;
   const result={...data,player};if(fsDrugOwned(read)){resourceCache=result;read.resultAt=result.at;
   if(warMode(verified?.war)==='war')fsQueueLiveTacticalRefresh();}return result;

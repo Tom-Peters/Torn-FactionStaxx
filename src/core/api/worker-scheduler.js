@@ -10,8 +10,9 @@ function finishBackgroundWorkerRead(){
  const next=pendingBackgroundWorkerReads.shift();
  if(next)next();else backgroundWorkerReads=Math.max(0,backgroundWorkerReads-1);
 }
-function tacticalWorkerRoute(route){return route.startsWith('war-')||route==='me'||route.startsWith('me?')||route==='resources'||route.startsWith('resources?');}
+function tacticalWorkerRoute(route){return (route==='attack-preferences'&&typeof fsAttackHeaderRoute==='function'&&!!fsAttackHeaderRoute())||route.startsWith('war-')||route==='me'||route.startsWith('me?')||route==='resources'||route.startsWith('resources?');}
 async function v3Request(route,method,auth,body,beforeSend=null){
+ if(route==='attack-preferences'&&method==='PUT'&&typeof fsForgetWarPrefs==='function')fsForgetWarPrefs();
  const background=method==='GET'&&warWorkspaceActive()&&!tacticalWorkerRoute(route);
  if(background)await beginBackgroundWorkerRead();
  let pilotHandle=null,developerHandle=null;

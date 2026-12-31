@@ -45,7 +45,12 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
   try{
    const raw=await guardedRequest(route,'GET',s.auth,null),latest=current();
    if(!latest||latest.epoch!==s.epoch||pending.get(kind)!==op)return false;
-   if(kind==='preferences')records.preferences={record:policy.record(raw,s.actorId),at:s.now};
+   if(kind==='preferences'){
+    const record=policy.record(raw,s.actorId),prior=records.preferences;
+    // A navigation refresh can finish after a new explicit selection.
+    if(prior&&!prior.provisional&&prior.record.revision>record.revision)return false;
+    records.preferences={record,at:s.now};
+   }
    else if(kind==='policy'){
     const p=raw?.policy;
     if(raw?.warId!==s.warId||!Number.isSafeInteger(raw.revision)||raw.revision<0||typeof raw.canEdit!=='boolean'||(raw.revision===0)!==(p===null)||p!==null&&(!['never','always','below'].includes(p?.mode)||p.mode==='below'&&(!Number.isSafeInteger(p.maxSeconds)||p.maxSeconds<1||p.maxSeconds>300)))throw Error('Invalid policy');
@@ -63,26 +68,28 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
    const status=[401,403].includes(e?.status)?'access-required':[404,503].includes(e?.status)?'unavailable':'failed';
    // Only a temporary outage may retain a previously verified preference
    // record. Never extend its original lifetime or retain tactical evidence.
-   if(kind!=='preferences'||![429,502,503,504].includes(e?.status))delete records[kind];
+   if(kind!=='preferences'||records.preferences?.provisional||![429,502,503,504].includes(e?.status))delete records[kind];
    failures[kind]={warId:op.warId,status};
   }return false;}
   finally{if(pending.get(kind)===op){pending.delete(kind);notify();}}
  }
- function acceptPreferences(raw,at){
+ function acceptPreferences(raw,at,provisional=false){
   const s=current();if(!s||!s.foreground||!fresh(at,s.now,300000))return false;
   try{
    const record=policy.record(raw,s.actorId),prior=records.preferences;
+   if(provisional&&(prior||!fresh(at,s.now,30000)))return false;
    if(prior&&(at<prior.at||record.revision<prior.record.revision))return false;
    if(prior&&record.revision===prior.record.revision){
     const a=policy.resolve(prior.record.values),b=policy.resolve(record.values);
     if(Object.keys(a).some(k=>a[k]!==b[k]))return false;
    }
    const next=current();if(!same(s,next)||next.epoch!==s.epoch||!next.foreground)return false;
-   records.preferences={record,at};delete failures.preferences;notify();return true;
+   records.preferences={record,at,provisional};delete failures.preferences;notify();return true;
   }catch{return false;}
  }
  function snapshot(){
   const s=current();if(!s)return null;
+  if(records.preferences?.provisional&&!fresh(records.preferences.at,s.now,30000))delete records.preferences;
   const pref=records.preferences,p=records.policy,seed=records.seeds,report=records.contribution;
   const diagnostic=(kind,entry,age,usable=true)=>{
    const warId=kind==='preferences'?null:s.warId,op=pending.get(kind),failure=failures[kind];

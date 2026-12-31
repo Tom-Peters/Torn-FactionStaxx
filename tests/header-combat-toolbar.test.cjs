@@ -66,3 +66,15 @@ test('sticky layer outranks ordinary content without using the overlay ceiling',
  const css=fs.readFileSync(path.join(__dirname,'../src/ui/legacy-styles/workspace-typography.js'),'utf8');
  assert.match(css,/\[data-compact-sticky=true\]\{position:sticky;top:var\(--fs-native-header-offset,0px\);z-index:500;/);
 });
+
+test('next hit uses the actual tick and increment and hides stale, unknown or mismatched estimates',()=>{
+ const wait=new Function(paint+'\nreturn fsNextAttackWait')(),at=1000000;
+ const energy={current:10,maximum:150},sample={at,energy,energyRegen:{ticktime:50,interval:600,increment:5}};
+ assert.equal(wait(sample,null,at),1250);
+ assert.equal(wait(sample,energy,at+50000),1200);
+ assert.equal(wait(sample,{...energy,current:0},at),null);
+ assert.equal(wait({...sample,energy:{...energy,current:25}},null,at),null);
+ assert.equal(wait(sample,null,at+180000),null);
+ assert.equal(wait({...sample,energyRegen:null},null,at),null);
+ assert.equal(wait({...sample,energy:{...energy,current:20}},null,at+50000),null);
+});

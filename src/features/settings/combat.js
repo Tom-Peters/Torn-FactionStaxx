@@ -45,6 +45,7 @@ function fsAttackRememberDevice(id,c){
  catch{fsAttackForgetDevice(id);}
 }
 function fsAttackClearSavedChoices(){
+ if(typeof fsForgetWarPrefs==='function')fsForgetWarPrefs();
  const saved=readSession(sessionCache);if(saved?.attackChoices){delete saved.attackChoices;writeSession(sessionCache,saved);}
 }
 function fsAttackRenewChoices(old,next,d){
@@ -88,6 +89,7 @@ function fsAttackSaveChoices(s,scope,choices){
  if(saved?.id!==scope.id||saved.token!==scope.token||saved.expires!==scope.expires||!fsAttackGrantMatches(s.verified?.attackAssistantPilot,scope.id))return;
  saved.attackChoices={permissions:scope.permissions,featureConsent:choices.featureConsent===true,attackDeveloperOptIn:choices.attackDeveloperOptIn===true};
  writeSession(sessionCache,saved);
+ if(typeof fsForgetWarPrefs==='function')fsForgetWarPrefs();
  fsAttackRememberDevice(scope.id,saved.attackChoices);
 }
 // Use the existing guarded member read for the admitted scope only. The
@@ -154,6 +156,46 @@ var fsAttackResumeChecked=false,fsAttackResumePending=null,fsAttackResumeGenerat
 function fsAttackSuspendNavigationAccess(){
  fsAttackPhaseRetryEpoch=null;fsAttackResumeChecked=false;fsAttackResumePending=null;fsAttackResumeGeneration++;
 }
+// Same-tab scheduled War only. This signed record never supplies admission,
+// the match, a board or a lease. The normal preference GET still runs.
+var fsWarPrefsEpoch=0;
+function fsForgetWarPrefs(){
+ fsWarPrefsEpoch++;
+ try{sessionStorage.removeItem('fs-aa-prewar-prefs-v1');}catch{}
+}
+async function fsLoadNavigationPrefs(runtime,current){
+ const slot='fs-aa-prewar-prefs-v1',start=Date.now(),epoch=fsWarPrefsEpoch;
+ const valid=()=>current()&&!fsAttackAdvertisedSettings()&&runtime===fsAttackRuntimeOwner();
+ const v=fsAttackPhaseForScope(verified),w=v?.war,actor=identity.id,key=PDA_KEY;
+ const eligible=v?.outsideSchedule===true&&w.startAt>start&&w.observed>0&&w.observed<=start&&
+  start-w.observed<fsAttackNativeLimits.scheduleMs&&validApiKey(key)&&validId(w.warId)&&validId(w.opponentId);
+ const tag=(at,record)=>fsAttackTabTag(key,[slot,faction,actor,session.token,session.expires,
+  accessSignature(verified),w.warId,w.opponentId,w.startAt,at,record]);
+ const live=()=>valid()&&key===PDA_KEY&&epoch===fsWarPrefsEpoch&&w.startAt>Date.now();
+ const usable=r=>r?.actorId===actor&&r.values?.preferredMode==='war'&&r.values.enabled===true&&
+  r.values.showTopBar!==false&&!r.values['outsideTargets.blacklist'];
+ let restored=false;
+ if(eligible&&fsAttackHeaderRoute())try{
+  const raw=sessionStorage.getItem(slot);
+  const saved=raw&&raw.length<6000?JSON.parse(raw):null;
+  if(usable(saved?.record)&&Number.isSafeInteger(saved.at)&&saved.at<=start&&start-saved.at<30000&&
+     saved.tag===await tag(saved.at,saved.record)&&live())
+   restored=runtime.acceptPreferences(saved.record,saved.at,true);
+ }catch{}
+ if(!valid())return;
+ let record;
+ const pending=runtime.load('preferences',r=>{record=r;});
+ if(restored)await runtime.tick();
+ const loaded=await pending;
+ if(!valid())return;
+ if(eligible&&live()){
+  if(!loaded||!usable(record))fsForgetWarPrefs();
+  else void tag(start,record).then(proof=>{
+   if(live())sessionStorage.setItem(slot,JSON.stringify({at:start,record,tag:proof}));
+  }).catch(()=>{});
+ }
+ if(loaded||restored)await runtime.tick();
+}
 async function fsAttackResumeNavigationAccess(){
  if(fsAttackOffline||fsAttackResumeChecked||document.hidden||!statusBarAllowed()||connecting)return;
  fsAttackResumeChecked=true;
@@ -194,7 +236,7 @@ async function fsAttackResumeNavigationAccess(){
   const runtime=fsAttackRuntimeOwner();
   // A completed preference read can mount the queue immediately. Do not
   // wait for the next one-second shell pulse or reuse a previous admission.
-  if(await runtime?.load('preferences')&&current()&&!fsAttackAdvertisedSettings()&&runtime===fsAttackRuntimeOwner())await runtime.tick();
+  if(runtime)await fsLoadNavigationPrefs(runtime,current);
  }catch{}finally{
   if(fsAttackResumePending===generation)fsAttackResumePending=null;
   fsAttackQueueSettingsRefresh();

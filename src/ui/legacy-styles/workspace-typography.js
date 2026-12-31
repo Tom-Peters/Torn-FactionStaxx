@@ -403,3 +403,9 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host .fs-command-actions .fs-aa-pick-info{font-size:10px;line-height:1.1;color:#def0ff;white-space:nowrap;max-width:100%;font-weight:600}
 #factionstaxx-status-host .fs-command-actions .fs-aa-next[data-beaten=true] .fs-aa-pick-info,#factionstaxx-status-host .fs-command-actions .fs-aa-compact .fs-aa-lineup-row[data-beaten=true] .fs-aa-stats{color:#b0ffda;font-weight:700}
 `;
+
+fsUiTypography.textContent+=`
+#factionstaxx-status-host .fs-command-energy .fs-energy-attacks[data-wait=true]:not([hidden]){color:#ffd587;font-size:9px}
+#factionstaxx-status-host .fs-command-actions .fs-aa-compact .fs-aa-group .fs-aa-next[data-stronger=true]:enabled{box-shadow:inset 3px 0 #ffae67;border-color:#ffae67}
+#factionstaxx-status-host .fs-command-actions .fs-aa-compact .fs-aa-next[data-stronger=true] .fs-aa-pick-info{color:#ffe3b0}
+`;

@@ -46,14 +46,15 @@ function rankWar(rows,ff,s,config,blocked){
    !t.online&&!t.hits&&config.strategy!=='Respect'&&!['push','chain'].includes(s.order)?'Mug':'Leave';
   const estimate=estimateWar(t,s.summary,s.tips);
   // Only direct results can mark a win. Similar FF samples are forecasts.
-  const beaten=proven||estimate.wins>0||s.tips?.matchup?.(t.id)?.wins>0;
+  const regular=!t.losses&&s.tips?.regular?.(t.id,f.ff)===true;
+  const beaten=regular||proven||estimate.wins>0||s.tips?.matchup?.(t.id)?.wins>0;
   if(estimate.chance===null){
    const peers=s.tips?.similar?.(t.id,f.ff,ff);
    if(peers)Object.assign(estimate,{...peers,viaFF:true});
   }
   const total=Number.isFinite(f.total)&&f.total>0?f.total:null;
   const perEnergy=estimate.respect===null?null:estimate.respect/25;
-  (t.until?soon:ready).push({...t,beaten,recentLoss,ff:f.ff,total,perEnergy,preference,score,finish,estimate});
+  (t.until?soon:ready).push({...t,beaten,regular,recentLoss,ff:f.ff,total,perEnergy,preference,score,finish,estimate});
  }
  // In a coordinated pool, a repeat hitter who is neither this member's
  // first choice nor their reserve can be handled by another teammate.
