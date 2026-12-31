@@ -29,7 +29,7 @@ async function setup(high=false){
     localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(busy?22:16).fill(Date.now()-(busy?55000:1000))));
    }
    if(u.pathname!=='/v2/faction/987/members')return {};
-   return {members:[456,457,458,459,460,461].map(n=>({id:n,name:'Matched '+n,
+   return {members:[456,457,458,459,460,461,...(preview==='browse'?[462,463,464,465,466]:[])].map(n=>({id:n,name:'Matched '+n,
     status:{state:n===458?'Traveling':n===459?'Hospital':'Okay',until:n===459?Math.floor(Date.now()/1000)+120:0},
     last_action:{status:n===457?'Online':'Offline'}}))};
   }
@@ -82,7 +82,7 @@ async function setup(high=false){
   const unavailable=sessionStorage.getItem('unavailable');
   if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',summary:{wins:3,losses:0,attempts:3,measured:3,earned:6,retals:1,retalMeasured:3},
    claimed:sessionStorage.getItem('collision')?[{id:456,until:at+28000},{id:999,until:at+12000}]:[],
-   rows:[456,457,458,459,460].filter(n=>n!==456||!sessionStorage.getItem('collision')).map((n,i)=>({id:n,name:'Member '+n,online:n===457,until:n===458?at+9000:unavailable&&n===456?at+45000:0,wins:n===457?3:0,losses:0,respect:n===457?2:null,hits:1,retaliationUntil:n===456?at+120000:0}))});
+   rows:[456,457,458,459,460].filter(n=>n!==456||!sessionStorage.getItem('collision')).map((n,i)=>({id:n,name:'Member '+n,online:n===457,until:n===458?at+9000:unavailable&&n===456?at+45000:0,wins:n===457?(high?4:3):0,losses:0,respect:n===457?2:null,hits:1,retaliationUntil:n===456?at+120000:0}))});
   if(high&&req.action==='list'){
    const page=req.page??0;calls.push(req.mode+'-'+page);
    const candidates=Array.from({length:page===2?1:25},(_,i)=>({id:page===2?456:600+page*25+i,level:20,
@@ -110,11 +110,33 @@ async function setup(high=false){
   await page.goto('https://www.torn.com/index.php');
   const load=async()=>{await page.evaluate(setup);await page.addScriptTag({content:installer});};
   await page.goto('https://www.torn.com/gym.php');
-  for(const phase of ['preparing','stacking','busy','roster','wrong','preload','switch']){
+  for(const phase of ['browse','preparing','stacking','busy','roster','wrong','preload','switch']){
    await page.evaluate(setup,phase);
    await page.addScriptTag({content:installer});
    const preview=page.locator('.fs-aa-bar[data-war=preview]:visible'),cycle=preview.locator('.fs-aa-next');
-   if(phase==='busy'||phase==='roster'){
+   if(phase==='browse'){
+    await cycle.filter({hasText:'Open Next'}).waitFor();
+    const skip=preview.locator('.fs-aa-skip');
+    await skip.evaluate(el=>el.click());
+    assert.match(await cycle.innerText(),/#457/);
+    await skip.tap();
+    await cycle.filter({hasText:'#456'}).waitFor();
+    assert.equal(await preview.locator('.fs-aa-eligible').innerText(),'7 eligible');
+    await preview.locator('.fs-aa-drop').tap();
+    const forward=preview.locator('.fs-aa-page-forward'),back=preview.locator('.fs-aa-page-back');
+    const players=preview.locator('.fs-aa-lineup-row:visible .fs-aa-person');
+    const seen=[];
+    for(const range of ['1–3 of 7','4–6 of 7','7–7 of 7']){
+     if(seen.length)await forward.tap();
+     assert.equal(await preview.locator('.fs-aa-page-range').innerText(),range);
+     seen.push(...await players.allTextContents());
+     assert.match(await cycle.innerText(),/#456/);
+    }
+    assert.deepEqual(seen,[456,461,462,463,464,465,466].map(id=>'Matched '+id+' #'+id));
+    assert(await forward.isDisabled());await back.tap();
+    assert.equal(await preview.locator('.fs-aa-page-range').innerText(),'4–6 of 7');
+    assert.equal(await page.evaluate(()=>calls.filter(x=>x==='get-stats').length),1);
+   }else if(phase==='busy'||phase==='roster'){
     const pattern=phase==='busy'?/Retry in [1-5]s/:/Roster in [1-5]s/;
     await cycle.filter({hasText:pattern}).waitFor();
     assert(await cycle.isDisabled());
@@ -183,6 +205,12 @@ async function setup(high=false){
    assert.deepEqual(await page.evaluate(()=>calls.filter(x=>['war-board','war-pick','war-finish','claim'].includes(x))),[]);
    assert.equal(page.url(),'https://www.torn.com/gym.php');
    assert.deepEqual(errors,[]);
+   if(phase==='browse'){
+    await preview.locator('.fs-aa-visit').nth(2).tap();
+    await page.waitForURL('**/loader.php?sid=attack&user2ID=465',{timeout:1800});
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('premature')||sessionStorage.getItem('fixture-lease')),null);
+    await page.goto('https://www.torn.com/gym.php');
+   }
    if(phase==='preparing'||phase==='stacking'){
     const fromRow=phase==='stacking';
     if(fromRow)await preview.locator('.fs-aa-visit').nth(1).tap();
@@ -210,6 +238,11 @@ async function setup(high=false){
   assert.equal(await lineup.locator('button:visible,a:visible').count(),0);
   assert.deepEqual(await bar.locator('.fs-aa-metric strong').allTextContents(),['3W / 0L','6.00','0.080','1']);
   assert.match(await lineup.first().innerText(),/Win ~80%/);
+  assert.equal(await next.getAttribute('data-strong-win'),'false');
+  assert.equal(await lineup.first().getAttribute('data-strong-win'),'false');
+  await bar.locator('.fs-aa-page-forward').tap();
+  assert.deepEqual(await lineup.locator('.fs-aa-person').allTextContents(),['Member 460 #460']);
+  await bar.locator('.fs-aa-page-back').tap();
   assert.match(await lineup.first().innerText(),/~2.00 R\/attack/);
   assert.match(await lineup.nth(1).innerText(),/need 3 results/);
   for(const width of [320,360,390]){
@@ -320,7 +353,13 @@ async function setup(high=false){
   await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
   await page.goto('https://www.torn.com/index.php');
   await page.evaluate(setup,true);await page.addScriptTag({content:installer});
-  await next.filter({hasText:'Win ~80%'}).waitFor();
+  await next.filter({hasText:'Win ~83%'}).waitFor();
+  assert.equal(await next.getAttribute('data-strong-win'),'true');
+  assert.equal(await bar.locator('.fs-aa-lineup-row').first().getAttribute('data-strong-win'),'true');
+  await bar.locator('.fs-aa-skip').tap();
+  await next.filter({hasText:'Offline'}).waitFor();
+  assert.equal(await next.getAttribute('data-strong-win'),'false');
+  assert.equal(await page.evaluate(()=>calls.includes('war-pick')),false);
   for(const mode of ['War','Chain','Mug']){
    if(mode!=='War'){
     await bar.getByText(mode,{exact:true}).first().tap();

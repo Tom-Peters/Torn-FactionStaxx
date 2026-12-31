@@ -31,7 +31,7 @@ function createAttackController(d){
     view.retaliation=r?{targetId:r.id,war:war.war,queueMode:'retaliation',canOpen:true,ff:r.ff,remaining:r.remaining,name:r.name}:null;
    }
    Object.assign(view,{warInfo:war,mode:war.mode,queueMode:war.mode,targetId:t?.id??null,
-    canOpen:!!t&&war.safe,canSkip:!!t&&!war.preview,count:war.ready.length,ff:t?.ff??null,
+    canOpen:!!t&&war.safe,canSkip:!!t&&!t.until&&(war.preview?war.canVisit:war.safe||war.active),count:war.ready.length,ff:t?.ff??null,
     state:war.active?'fighting':t&&war.safe?'ready':'checking',reason:war.preview&&t?'Open attack page manually':t?'Torn checks availability':war.reason});
   }
   if(commandStrip===true&&id(view.targetId)&&['chain','mug'].includes(view.queueMode)&&view.mode===view.queueMode){
@@ -296,6 +296,7 @@ function createAttackController(d){
    }
    if(!id(a.targetId)||!['open','skip'].includes(a.kind))return false;
    const choice=selected(s,a);if(!choice){report('TARGET_CHANGED');refresh();return false;}
+   if(a.kind==='skip'&&a.mode==='war'&&(war||a.war!=null)&&(!war||a.war!==war.war||a.matched!==!!war.preview))return false;
    if(a.kind==='skip'){stopWarm();hint=null;attempted=false;retryAt=0;const duration=skipDurationMs(s.preferences?.skipMinutes);if(!choice.view.canSkip||duration===null)return false;const saved=saveSkips({actorId:a.actorId,skips:skipRecommendation(s,choice.view,duration)});refresh();return saved!==false;}
    if(!ready(s,choice)){report('NOT_READY');refresh();return false;}
    const opening=a.source==='next'&&['chain','mug'].includes(a.mode);

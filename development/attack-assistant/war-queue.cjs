@@ -76,8 +76,8 @@ function rankWar(rows,ff,s,config,blocked){
   Number(priority(b))-Number(priority(a))||(priority(b)&&priority(a)?b.hits-a.hits:0)||
   Number(!!b.allocated)-Number(!!a.allocated)||Number(preferred(b))-Number(preferred(a))||b.score-a.score||a.id-b.id;
  ready.sort(compare);soon.sort((a,b)=>a.until-b.until||compare(a,b));
- // Only the visible preview needs forecasts. No network or storage reads.
- for(const t of [...ready.slice(0,3),...soon.slice(0,1)])t.estimate=estimateWar(t,s.summary,s.tips);
+ // Pages beyond the first three use the same in-memory personal history.
+ for(const t of [...ready,...soon.slice(0,1)])t.estimate=estimateWar(t,s.summary,s.tips);
  return {ready,soon};
 }
 function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,openPage,page,refresh,readSkips=()=>[]}){
@@ -105,7 +105,7 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
   if(!wait||wait.until<=now)return '';
   return wait.label+' '+Math.ceil((wait.until-now)/1000)+'s';
  }
- let cursor=null,lastChecked=null,hospitalWatch=null,shown=null,changed=null;
+ let backup=null,cursor=null,lastChecked=null,hospitalWatch=null,shown=null,changed=null;
  let muted=new Set(),owner=null,board=null,nextRead=0,op=null,config={},mode,trail=[],proof=null,ffDue=0,error='',lastOpen=0;
  const get=(key,tab=false)=>{try{return io.read(key,tab);}catch{return null;}};
  const set=(key,value,tab=false)=>{try{io.write(key,value,tab);}catch{}};
@@ -115,7 +115,7 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
   if(!s||!id(s.warId)||!id(s.opponentId)||!fresh(s.warAt,s.now,s.preview?360000:600000)||
      s.preview&&(!Number.isSafeInteger(s.kickoff)||s.kickoff<=s.now))return null;
   if(!owner||['actorId','warId','opponentId','auth','epoch','revision','preview','kickoff','pageToken'].some(k=>owner[k]!==s[k])){
-   owner={...s};viewerWait=rosterWait=null;cursor=shown=changed=lastChecked=hospitalWatch=null;nextRead=ffDue=lastOpen=0;board=op=proof=null;error='';
+   owner={...s};viewerWait=rosterWait=null;backup=cursor=shown=changed=lastChecked=hospitalWatch=null;nextRead=ffDue=lastOpen=0;board=op=proof=null;error='';
    const local=get(slot(s,'settings'))||{},saved=get(slot(s,'mode')),last=get(slot(s,'trail'),true);
    const hidden=get(slot(s,'hidden'));
    muted=new Set(hidden?.war===s.warId&&Array.isArray(hidden.ids)?hidden.ids.filter(id).slice(0,250):[]);
@@ -128,7 +128,7 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
  }
  function update(key,value){
   const s=sync();if(!s)return false;
-  shown=changed=null;memory.previous=null;
+  backup=shown=changed=null;memory.previous=null;
   if(s.preview){
    if(key==='cycle'){
     const v=view(s.actorId,value?.skips);
@@ -347,13 +347,23 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
    // Rotate only the displayed list. No claims, notifications, live leases or persisted skips.
    const offset=ready.findIndex(t=>t.id===cursor);
    if(offset>0)ready.push(...ready.splice(0,offset));
-   for(const t of ready.slice(0,3))t.estimate??=estimateWar(t,null,tips);
+  }
+  // Hold only an ID across the fight boundary. A fresh ranking must still
+  // contain the opponent before they can be displayed or opened.
+  if(!id(info.target)||!active&&info.state!=='finished'||backup&&backup.fight!==info.target)backup=null;
+  if(backup){
+   const index=ready.findIndex(t=>t.id===backup.id);
+   if(index<0)backup=null;
+   else if(index>0)ready.unshift(...ready.splice(index,1));
+  }
+  if(active&&id(info.target)&&ready.length)backup={fight:info.target,id:ready[0].id};
+  if(s.preview){
    remember(s,f,ready,board.observed);
    const seconds=soon.length?Math.ceil((soon[0].until-s.now)/1000):0;
    // Chain or Mug may have just used this member's shared FF batch.
    const missing=board.rows.some(t=>!f.rows.has(t.id));
    const retry=missing&&f.cooldownUntil>s.now?Math.ceil((f.cooldownUntil-s.now)/1000):0;
-   return {...base,ready,soon,seconds,target:ready[0],retry,kickoff:s.kickoff,canVisit:!!safe&&!active&&ready.length>0,reason:error||(retry?'FF in '+retry+'s':
+   return {...base,ready,soon,seconds,prepared:active?ready[0]:null,target:ready[0],retry,kickoff:s.kickoff,canVisit:!!safe&&!active&&ready.length>0,reason:error||(retry?'FF in '+retry+'s':
     missing?'FF pending':soon.length?'In hospital':'No FF match')};
   }
   // Explain a lost suggestion only from this verified snapshot. A missing
@@ -398,12 +408,12 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
  // Before kickoff a manual tap only navigates. Re-rank against the current
  // match and selected row, without creating a live claim or a fight record.
  function visitMatched(actor,target,skips,war,opponent,kickoff,slot){
-  if(!id(target)||!Number.isSafeInteger(slot)||slot<0||slot>2)return false;
+  if(!id(target)||!Number.isSafeInteger(slot)||slot<0||slot>=250)return false;
   const v=view(actor,skips),token=owner,s=sync();
   if(!s?.preview||owner!==token||!v?.preview||!v.canVisit||s.warId!==war||s.opponentId!==opponent||
      s.kickoff!==kickoff||v.ready[slot]?.id!==target||s.now-lastOpen<1500)return false;
   if(!openPage(target,actor))return false;
-  lastOpen=s.now;
+  backup=null;lastOpen=s.now;
   return true;
  }
  function open(actor,target,skips,war,early=false,retaliation=false){
@@ -412,7 +422,7 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
   const token=owner;
   // Dispatch the browser navigation first. Never await the claim or retry a click.
   if(!openPage(target,actor))return false;
-  shown=changed=null;lastOpen=s.now;
+  backup=shown=changed=null;lastOpen=s.now;
   const item={id:target,at:s.now,finish:retaliation?'Hospitalise':pick.finish};
   try{item.ticket=io.ticket();}catch{}
   trail=[...trail.slice(-24),item];set(slot(s,'trail'),{war:s.warId,rows:trail},true);

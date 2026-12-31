@@ -10,6 +10,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  function icon(parent,key){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');svg.setAttribute('class','fs-aa-icon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',paths[key]||paths.swords);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);parent.replaceChildren(svg);}
  function button(parent,cls,label){const n=node('button',cls,parent);n.type='button';n.setAttribute('aria-label',label);return n;}
  const next=button(group,'fs-aa-next','Next opponent'),nextIcon=node('span','fs-aa-icon-wrap',next),nextText=node('span','fs-aa-text',next),name=node('span','fs-aa-name',nextText),label=node('span','fs-aa-label',nextText),meta=node('span','fs-aa-meta',nextText),order=node('span','fs-aa-order',next);
+ const skipNow=commandStrip?button(group,'fs-aa-skip','Skip opponent'):null;
+ if(skipNow){skipNow.hidden=true;skipNow.textContent='Skip';}
  const targets=commandStrip&&savedOpponents?button(group,'fs-aa-targets','Targets'):null;
  const count=targets?node('strong','fs-aa-total',targets):null;
  if(targets){
@@ -39,31 +41,54 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  function hospitalTime(seconds){return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');}
  const places=Array.from({length:3},(_,i)=>{
   const row=node('div','fs-aa-lineup-row',lineup);row.setAttribute('role','listitem');
-  node('span','fs-aa-rank',row).textContent=String(i+1);
+  const rank=node('span','fs-aa-rank',row);
   const person=node('strong','fs-aa-person',row);
   const status=node('span','fs-aa-status',row),ff=node('span','fs-aa-estimate',row),note=node('span','fs-aa-hint',row);
   const visit=button(row,'fs-aa-visit','Open attack page');visit.hidden=true;visit.textContent='Open';
   visit.addEventListener('click',e=>{
    if(!trusted(e)||destroyed||!opened||root.hidden||lineup.hidden||row.hidden||visit.hidden||visit.disabled)return;
-   visitMatched(i,'lineup');
+   visitMatched(firstRow+i,'lineup');
   });
   const forecast=node('div','fs-aa-forecast',row);
   const chance=node('span','fs-aa-chance',forecast),respect=node('span','fs-aa-return',forecast);
-  return {row,person,status,ff,note,visit,forecast,chance,respect};
+  return {row,rank,person,status,ff,note,visit,forecast,chance,respect};
+ });
+ const pager=node('div','fs-aa-pager',lineup);pager.hidden=true;
+ const back=button(pager,'fs-aa-page-back','Previous War opponents');
+ const range=node('span','fs-aa-page-range',pager);range.setAttribute('aria-live','polite');
+ const forward=button(pager,'fs-aa-page-forward','More War opponents');
+ back.textContent='Previous';forward.textContent='More';
+ let firstRow=0,browseScope=null;
+ for(const [control,step] of [[back,-1],[forward,1]])control.addEventListener('click',e=>{
+  if(!trusted(e)||destroyed||!opened||root.hidden||lineup.hidden||pager.hidden||control.disabled||!current)return;
+  firstRow+=step*places.length;
+  fillLineup(current.view);
  });
  function fillLineup(v){
-  const rows=v.lineup||[],war=v.mode==='war';
+  const war=v.mode==='war',w=war?v.warInfo:null;
+  const scope=w?[current.actorId,w.war,!!w.preview,w.kickoff,w.config.strategy,w.config.activity].join('/'):null;
+  const list=w?.ready?.length?w.ready:v.lineup||[];
+  if(!opened||!scope||scope!==browseScope)firstRow=0;
+  browseScope=scope;
+  firstRow=Math.max(0,Math.min(firstRow,Math.floor((list.length-1)/places.length)*places.length));
+  const rows=list.slice(firstRow,firstRow+places.length);
+  pager.hidden=!w||list.length<=places.length;
+  back.disabled=firstRow===0;forward.disabled=firstRow+rows.length>=list.length;
+  const caption=pager.hidden?'':(firstRow+1)+'–'+(firstRow+rows.length)+' of '+list.length;
+  if(range.textContent!==caption)range.textContent=caption;
   lineup.hidden=!commandStrip||!rows.length;
   const matched=war&&v.warInfo?.preview;
-  cycle.hidden=!matched||rows.length<2;
+  cycle.hidden=!matched||list.length<2;
   available.textContent=v.urgent?'Under '+v.timer+'s · Easy wins':v.count+' '+(war?'eligible':'queued');
   for(const [i,place] of places.entries()){
    const {row,person,status,ff,note,forecast,chance,respect}=place,t=rows[i];
+   place.rank.textContent=String(firstRow+i+1);
    place.visit.hidden=!matched||!t;
    place.visit.disabled=!matched||!v.warInfo.canVisit||!t;
    if(matched&&t)place.visit.setAttribute('aria-label','Open attack page for '+player(t));
    note.hidden=!!matched;
    const e=war&&t?.estimate;
+   row.dataset.strongWin=String(!!e&&e.chance>80);
    forecast.hidden=!e;
    chance.textContent=!e?'':e.chance===null?'Win · need 3 results':
     'Win ~'+e.chance+'% · '+e.wins+'W '+e.losses+'L'+(e.past?' · 90d':'');
@@ -458,8 +483,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  let current=null,destroyed=false,opened=false;
  const trusted=e=>trustedActions!==true||e?.isTrusted===true;
  const positive=v=>Number.isSafeInteger(v)&&v>0;
- function close(restore=false){clearHistory();starsOpen=false;savedStars.hidden=true;hideList();opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
- function toggle(){if(destroyed||root.hidden)return;if(showing?.direct)close(false);if(opened){close(true);return;}opened=true;menu.hidden=false;menu.scrollTop=0;drop.setAttribute('aria-expanded','true');const first=[...modeButtons.values(),saved,menuNext,menuSave,menuSkip,menuSkipSave,settings].find(b=>b&&!b.hidden&&!b.disabled);first?.focus({preventScroll:true});}
+ function close(restore=false){firstRow=0;clearHistory();starsOpen=false;savedStars.hidden=true;hideList();opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
+ function toggle(){if(destroyed||root.hidden)return;if(showing?.direct)close(false);if(opened){close(true);return;}opened=true;fillLineup(current.view);menu.hidden=false;menu.scrollTop=0;drop.setAttribute('aria-expanded','true');const first=[...modeButtons.values(),saved,menuNext,menuSave,menuSkip,menuSkipSave,settings].find(b=>b&&!b.hidden&&!b.disabled);first?.focus({preventScroll:true});}
  function visitMatched(slot,source){
   const w=current?.view?.warInfo,t=w?.ready[slot];
   if(!w?.preview||!w.canVisit||!t||current.savingMode)return;
@@ -469,7 +494,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  cycle.addEventListener('click',e=>{
   const w=current?.view?.warInfo;
   if(!trusted(e)||destroyed||!opened||root.hidden||lineup.hidden||cycle.hidden||!w?.preview||w.ready.length<2)return;
-  onAction({kind:'war-cycle',actorId:current.actorId,mode:'war',war:w.war,targetId:w.target.id});
+  firstRow=0;onAction({kind:'war-cycle',actorId:current.actorId,mode:'war',war:w.war,targetId:w.target.id});
  });
  function emit(kind,source,button,event){
   if(!trusted(event))return;
@@ -487,6 +512,9 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(kind==='open'&&(!(source==='chain-save'?chainSave?.visible===true&&chainSave.canOpen===true:chosen?.canOpen===true&&presentation?.canOpen===true)||!positive(chosen?.targetId)))return;
   if(kind==='skip'&&(!(source==='chain-save'?chainSave?.visible===true&&positive(chainSave.targetId):chosen?.canSkip===true&&positive(chosen.targetId))))return;
   close(false);
+  if(kind==='skip'&&source==='next'&&view.warInfo?.mode==='war'){
+   onAction({kind,source,actorId,mode:'war',war:view.warInfo.war,matched:!!view.warInfo.preview,targetId:chosen.targetId});return;
+  }
   if(kind==='open'&&source==='next'&&view.warInfo?.mode==='war'){
    onAction({kind:'war-open',actorId,source,mode:'war',war:view.warInfo.war,targetId:chosen.targetId});return;
   }
@@ -510,6 +538,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(!trusted(e)||destroyed||root.hidden||!opened||warOptions.hidden||b.disabled||!current?.view?.warInfo)return;
   onAction({kind:'war-option',actorId:current.actorId,option});
  });
+ skipNow?.addEventListener('click',e=>emit('skip','next',skipNow,e));
  next.addEventListener('click',e=>emit('open','next',next,e));
  save.addEventListener('click',e=>emit('open','chain-save',save,e));
  retaliation?.addEventListener('click',e=>{if(!trusted(e))return;const r=current?.retaliation;if(destroyed||root.hidden||retaliation.hidden||retaliation.disabled||!positive(current?.actorId)||r?.canOpen!==true||r.queueMode!=='retaliation'||!positive(r.targetId))return;close(false);onAction({...(r.war?{kind:'war-retal',war:r.war}:{kind:'open'}),source:'next',actorId:current.actorId,targetId:r.targetId,mode:'retaliation'});});
@@ -585,6 +614,13 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const w=view.warInfo,t=w?.target;
   fillLineup(view);queueInfo(view);showOptions(view);
+  if(skipNow){
+   skipNow.hidden=!split||!view.canSkip||!positive(view.targetId)||!(view.queued||w?.mode==='war');
+   skipNow.disabled=skipNow.hidden||saving;
+   skipNow.setAttribute('aria-label',skipNow.hidden?'Skip opponent':'Skip opponent #'+view.targetId);
+   if(!skipNow.hidden)menuSkip.hidden=true;
+  }
+  next.dataset.strongWin=String(w?.mode==='war'&&t?.estimate?.chance>80);
   root.setAttribute('data-war',w?.preview?'preview':w?'active':'none');
   if(commandStrip)renderStars(view,actorId);
   if(view.queued&&view.urgent){label.textContent=view.canOpen?'Easy win':label.textContent;preview.textContent+=' · Under '+view.timer+'s · Lowest FF';}
@@ -624,7 +660,6 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    preview.hidden=false;
    preview.textContent=t?t.name+' · '+w.ready.length+' ready · '+t.wins+'W / '+t.losses+'L · '+t.finish:w.reason;
    if(w.contested&&t)meta.textContent='#'+t.id+' · FF '+t.ff.toFixed(2);
-   if(w.prepared)meta.textContent='Next #'+w.prepared.id+' · FF '+w.prepared.ff.toFixed(2);
    options.get('hospital').textContent='Hospital vibration · '+w.config.hospital;
    options.get('hospital').setAttribute('aria-pressed',String(w.config.hospital==='On'));
    options.get('strategy').textContent=w.config.strategy;
@@ -684,7 +719,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(w?.preview){
    next.disabled=menuNext.disabled=saving||!w.canVisit;
    label.textContent=w.active?'Fighting':w.canVisit?'Open Next':'War';
-   menuSkip.hidden=true;
+   menuSkip.hidden=split||!view.canSkip;
    meta.textContent=t?'#'+t.id+' · FF '+t.ff.toFixed(2):w.reason;
    preview.textContent=t?t.name+' · '+w.ready.length+' matched':w.reason;
    preview.hidden=!!t;
@@ -693,6 +728,10 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   if(inWar&&t?.estimate?.chance!=null&&!w.prepared&&!w.contested){
    meta.textContent='FF '+t.ff.toFixed(2)+' · Win ~'+t.estimate.chance+'%';
+   nextIcon.hidden=true;
+  }
+  if(w?.prepared){
+   meta.textContent='Next #'+w.prepared.id+' · FF '+w.prepared.ff.toFixed(2);
    nextIcon.hidden=true;
   }
   if(w?.previous){
