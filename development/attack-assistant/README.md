@@ -457,3 +457,11 @@ Win is an estimate for the individual opponent. Use three or more decided person
 War checks the latest board for changes to the suggestion or the manually opened opponent on an idle attack page. Chain and Mug recheck the local evidence on tap. No additional requests on the opening path. Changes can still occur between updates.
 
 Client only. Roll back to v0.8.81 at 4954ba29f727967b5ecab6dba7c39669b98d4e63. Rehearsals and mobile browser tests are offline. Live War and physical PDA acceptance remain open.
+
+## v0.8.83 — Matched War preview
+
+Select War during preparation or stacking. The top bar shows a suggested opponent and the viewer's FF. Next preview cycles locally when more than one opponent qualifies. Expand War for the first three, faction ID, roster size, FF range and temporary strategy and activity controls. The countdown shows when another FF batch can run if Chain or Mug just used the allowance.
+
+The existing admission and independently confirmed schedule must agree on the war, opponent and future start. On the existing foreground tick, reuse a recent pre-war roster or request the matched faction's public members via the shared Torn reader. Ignore unavailable and unknown states. Apply personal FF ownership, exclusions, history and difficulty filters. Names fall back to IDs when the shared projection omits them. Pre-war results reflect current status and personal evidence. Live assignments, leases, recent faction hits and orders are unavailable in this preview.
+
+The preview cannot open a page, acquire or finish a lease, vibrate or change live queue preferences. Confirmed active War discards the preview and requires its own board. No new backend action, timer or install URL. Regression coverage includes attack-assistant-war-queue.test.cjs, war-queue-browser-check.cjs and repair-pda-browser-check.cjs. Physical PDA and live match acceptance remain open. Rollback is v0.8.82 at 2a028b8ad88f4787b6d6806e655ebd07cb3672b8. Refs #99 and #156. Thanks to erebos_styx.

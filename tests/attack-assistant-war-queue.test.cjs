@@ -277,3 +277,42 @@ test('Idle destination explains hospital, stale data and missed availability sep
  for(const state of ['unknown','active','finished']){screen.state=state;assert.equal(read().risk,undefined);}
  assert.deepEqual(calls,['war-board','page 2','war-pick']);
 });
+test('preview cycles locally without early links, leases, alerts or changing live settings',async()=>{
+ const {s,io,q,read,rows,calls,screen}=fixture();
+ Object.assign(s,{preview:true,kickoff:s.now+600000});
+ let reads=0;
+ io.preview=async(a,live)=>{
+  assert(live());reads++;
+  return {version:1,actorId:1,warId:21,opponentId:91,at:s.now,observed:s.now,rows,total:rows.length};
+ };
+ await q.tick();await q.tick();
+ assert.equal(reads,1);
+ const v=read();
+ assert.equal(v.preview,true);assert.equal(v.safe,false);assert.equal(v.target.id,2);
+ assert.equal(v.early,undefined);assert.equal(v.retal,undefined);
+ for(const args of [[],[true],[false,true]])assert.equal(q.open(1,2,[],21,...args),false);
+ assert.equal(q.update('cycle',{target:3,war:21}),false);
+ assert.equal(q.update('cycle',{target:2,war:21}),true);
+ assert.equal(read().target.id,v.ready[1].id);
+ assert(q.update('strategy'));assert.equal(read().config.strategy,'Easy');
+ assert.equal(q.update('hide',{target:read().target.id,war:21}),false);
+ screen.state='finished';await q.tick();assert.deepEqual(calls,[]);
+ s.kickoff=s.now;assert.equal(read(),null);
+ delete s.preview;delete s.kickoff;
+ assert.equal(read().target,undefined);assert.equal(read().config.strategy,'Balanced');
+ assert.equal(q.open(1,2,[],21),false);
+ await q.tick();assert.deepEqual(calls,['war-board']);assert.equal(read().target.id,2);
+});
+test('late preview cannot cross a change of opponent or become live evidence',async()=>{
+ for(const change of [{opponentId:92},{preview:false},{warAt:Date.now()-400000},{kickoff:1}]){
+  const {s,io,q,read,rows,calls}=fixture();
+  Object.assign(s,{preview:true,kickoff:s.now+600000});
+  let finish;
+  io.preview=()=>new Promise(resolve=>{finish=resolve;});
+  const pending=q.tick();
+  Object.assign(s,change);
+  finish({version:1,actorId:1,warId:21,opponentId:91,at:s.now,observed:s.now,rows});
+  await pending;
+  assert(!read()?.target);assert(!q.open(1,2,[],21));assert.deepEqual(calls,[]);
+ }
+});
