@@ -27,19 +27,25 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
  const warRoute=/^https:\/\/api\.torn\.com\/v2\/faction\/\d+\/(?:chain|members|rankedwars)(?:\?|$)/.test(url);
  // Explicit PDA lookups can use the personal-read allowance. Never use
  // identity slots or promote a background location poll or war lookup.
- const ffOwner=(purpose==='ff-owner'||purpose==='ff-preview')&&fresh&&typeof beforeDispatch==='function'&&
+ const viewer=purpose==='ff-war-viewer';
+ const proofRead=viewer||purpose==='ff-owner'||purpose==='ff-preview';
+ const ffOwner=proofRead&&fresh&&typeof beforeDispatch==='function'&&
   /^https:\/\/api\.torn\.com\/v2\/user\/basic\?timestamp=[1-9]\d{9,10}$/.test(url)&&
   typeof fsAttackReadFFState==='function'&&fsAttackReadFFState()?.key===apiKey;
- if((purpose==='ff-owner'||purpose==='ff-preview')&&!ffOwner)throw Error('FFScouter scope changed');
+ if(proofRead&&!ffOwner)throw Error('FFScouter scope changed');
  const manual=(ffOwner&&purpose==='ff-owner'||purpose==='manual-outside'&&apiKey===PDA_KEY)&&typeof hasPdaKey!=='undefined'&&hasPdaKey&&fresh&&typeof beforeDispatch==='function'&&
   /^https:\/\/api\.torn\.com\/v2\/user\/(?:basic\?timestamp=[1-9]\d{9,10}$|search\?)/.test(url)&&typeof verified!=='undefined'&&warMode(verified?.war)!=='war';
- const priority=purpose==='identity'&&identityRoute&&apiKey===PDA_KEY?'identity':warRoute?'war-critical':manual||identityRoute||/\/v2\/user\/(?:bars|cooldowns)(?:\?|$)/.test(url);
+ // Only a focused War queue's guarded key-owner check gets this priority.
+ // Passive warm-up, outside searches and the identity reserve are unchanged.
+ const warViewer=viewer&&typeof hasPdaKey!=='undefined'&&hasPdaKey&&
+  ['preparing','stacking','war'].includes(warMode(verified?.war));
+ const priority=warViewer?'war-viewer':purpose==='identity'&&identityRoute&&apiKey===PDA_KEY?'identity':warRoute?'war-critical':manual||identityRoute||/\/v2\/user\/(?:bars|cooldowns)(?:\?|$)/.test(url);
  // Publish the pending promise before the asynchronous budget reservation.
  let dispatched=false;
  const task=(async()=>{
   try{fsTornGuard();await staxxReserveTorn(priority,url);if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');}catch(e){
    if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');
-   if(e?.cooldownActive===false&&['ff-preview','outside-preview'].includes(purpose))
+   if(e?.cooldownActive===false&&(viewer||['ff-preview','outside-preview'].includes(purpose)))
     throw Object.assign(Error('Local preview budget wait'),{cooldownActive:false,retryDelayMs:e.retryDelayMs,dispatched:false});
    if(e?.cooldownActive===false&&manual){
     if(Number.isFinite(e.retryDelayMs)&&e.retryDelayMs>0&&e.retryDelayMs<=60000&&typeof connectionEpoch!=='undefined'&&beforeDispatch()===true){

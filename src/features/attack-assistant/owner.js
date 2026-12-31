@@ -338,7 +338,7 @@ async function fsAttackQueueCache(s,live,value){
 }
 // Reuse the original owner check only for saved-list ranking in this
 // verified tab. Never restore a live evidence ticket, claim or permission.
-async function fsAttackQueueViewer(live,notice){
+async function fsAttackQueueViewer(live,notice,warViewer=false){
  const actor=identity?.id,auth=session?.token,key=fsAttackReadFFState()?.key;
  const current=()=>!!actor&&!!auth&&!!key&&live()&&identity?.id===actor&&verified?.id===actor&&
   session?.token===auth&&fsAttackReadFFState()?.key===key;
@@ -352,7 +352,7 @@ async function fsAttackQueueViewer(live,notice){
      v.tag===await tag(v.at)&&current())return v.at;
   sessionStorage.removeItem(slot);
  }catch{}
- const at=await fsAttackVerifyFFOwner(current,notice,true);
+ const at=await fsAttackVerifyFFOwner(current,notice,true,warViewer);
  if(!at||!current())return false;
  try{
   const proof={actor,at,tag:await tag(at)};
@@ -362,7 +362,7 @@ async function fsAttackQueueViewer(live,notice){
 }
 // The selected FF key can differ from the PDA location key. Only an
 // original Torn basic read under that exact key may establish ownership.
-async function fsAttackVerifyFFOwner(live,notice,automatic=false){
+async function fsAttackVerifyFFOwner(live,notice,automatic=false,warViewer=false){
  const state=fsAttackReadFFState(),actor=identity?.id,auth=session?.token,epoch=connectionEpoch;
  const guard=()=>{
   const f=fsAttackReadFFState();
@@ -373,7 +373,7 @@ async function fsAttackVerifyFFOwner(live,notice,automatic=false){
  try{
   fsFFDeviceLoad();
   let at=null;
-  const body=await fsReadTornUrl('https://api.torn.com/v2/user/basic?timestamp='+Math.floor(Date.now()/1000),state.key,true,v=>{at=v;},guard,automatic?'ff-preview':'ff-owner');
+  const body=await fsReadTornUrl('https://api.torn.com/v2/user/basic?timestamp='+Math.floor(Date.now()/1000),state.key,true,v=>{at=v;},guard,warViewer?'ff-war-viewer':automatic?'ff-preview':'ff-owner');
   if(!guard())return false;
   const player=(body?.profile||body?.basic)?.id;
   if(!Number.isSafeInteger(at)||!Number.isSafeInteger(player)){notice('FFS unverified');return false;}
