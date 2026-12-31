@@ -22,7 +22,7 @@
   fsStatusLayout=x?.id===resume.id&&x.proof===resume.proof&&x.expires===old.expires&&x.warId===(resume.warId??null)&&x.mode===mode&&x.phase===phase&&Number.isFinite(x.at)&&x.at<=now&&now-x.at<1800000?x:null;
   // Reserve the prior height only for the same viewport and phase. A real
   // phase change, disconnect or different viewport must not inherit it.
-  if(['preparing','stacking','war'].includes(mode)&&fsStatusLayout&&Number.isFinite(x.height)&&x.height>0&&x.height<600&&Math.abs(x.viewport-innerWidth)<2)barHost.style.minHeight=Math.ceil(x.height)+'px';
+  if(!fsAttackHeaderRoute()&&['preparing','stacking','war'].includes(mode)&&fsStatusLayout&&Number.isFinite(x.height)&&x.height>0&&x.height<600&&Math.abs(x.viewport-innerWidth)<2)barHost.style.minHeight=Math.ceil(x.height)+'px';
  }
  function fsRememberStatusLayout(now){
   if(barResuming||barHost.hidden||!barHost.isConnected||!statusBarAllowed()||fsStatusLayoutQueued||now-fsStatusLayoutAt<1000)return;
@@ -49,7 +49,7 @@
   const mode=fsStatusLayoutMode(resume,now),phase=resume.phase||'unknown',war=['preparing','stacking','war'].includes(mode),layout=fsStatusLayout;
   fsStatusLayoutPhase(mode,phase);
   const controls=layout?.controls!==false;
-  const headerPrefs=fsReadLocalHeaderDisplay(resume.id);barHost.dataset.headerDisplay=headerPrefs.mode;fsHeaderStyleSelect.value=fsHeaderStyleChoice(headerPrefs);barHost.dataset.currentGym=String(location.pathname==='/gym.php');
+  const headerPrefs=fsPageHeaderPrefs(fsReadLocalHeaderDisplay(resume.id),resume.id);barHost.dataset.headerDisplay=headerPrefs.mode;fsHeaderStyleSelect.value=fsHeaderStyleChoice(headerPrefs);barHost.dataset.currentGym=String(location.pathname==='/gym.php');
   if(mode==='war'){
    const cached=fsPaintNavResume(now);
    if(!cached){

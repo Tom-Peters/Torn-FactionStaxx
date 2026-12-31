@@ -511,3 +511,13 @@ Refs #99 and #156. Same update URL and backend. Rollback uses v0.8.86 at c9a2a9b
 - Offline browser coverage includes Compact and Minimal at 320–480 px, list controls, low energy, Undo, paging, cooldowns, reservation warnings, post-fight updates and mode changes. Actual handset vibration and live combat remain untested.
 
 Refs #99 and #156. Same update URL and backend. Rollback uses the v0.8.87 tree at 9a8cab2b679c1e1761f373dc9044cb30ca6114bf through the existing release process.
+
+## v0.8.89 — Less text during preparation and combat
+
+- Compact and Static hide the routine preparation hint. Full still shows it. Existing alerts and live war orders retain their own display rules.
+- Show Save Chain only with a current active chain for this player, under the existing war and preference gates. A loading placeholder cannot offer it. The remaining actions share the space.
+- Open Next on a matched War target shows the roster name with FF. The menu and accessibility label retain the ID. A missing name falls back to the ID. Opening a page is still manual.
+- Both Torn attack routes start in Minimal. The selector can override the view for this player and destination without writing to Appearance. Leaving the attack page restores the saved mode and sticky choice, including Static.
+- Coverage includes automatic entry, change of target or account, manual display overrides, return to Gym, active and missing chain data, names, warning visibility and layout at phone widths. The command row fixture now checks the existing 42 px control height.
+
+Refs #99 and #156. No backend, update URL or storage format change. Rollback uses the v0.8.88 tree at ada4248c9ff0763abf705a85d12322e0950f3664 through the existing release process.

@@ -32,7 +32,7 @@ const markup='<div id="factionstaxx-status-host" class="staxx-v2 fs-active-war">
         window.__commandPreview={renderer,model,intents,slot,chain,read};return {before,after:read()};
       },{mount:source.slice(from,to),measure:source.slice(mf,mt)});assert(geo.before.valid&&geo.after.valid,JSON.stringify(geo));assert.equal(geo.before.availablePx,geo.after.availablePx);
       const next=status.locator('.fs-aa-next'),save=status.locator('.fs-aa-save');
-      assert(await next.isVisible()&&await save.isVisible());assert.equal(await status.locator('.fs-command-strip>.fs-top-cell:visible').count(),1);assert.equal(await status.locator('.fs-command-strip>.fs-top-cell strong').textContent(),'24 / 25 | 00:43');assert.equal(await next.locator('.fs-aa-label').textContent(),'Attack Next');assert.equal(await save.locator('.fs-aa-save-label').textContent(),'Save Chain');assert.equal(await status.locator('.fs-aa-current-mode').textContent(),'War');assert(await next.evaluate(n=>n.getBoundingClientRect().height<=36));
+      assert(await next.isVisible()&&await save.isVisible());assert.equal(await status.locator('.fs-command-strip>.fs-top-cell:visible').count(),1);assert.equal(await status.locator('.fs-command-strip>.fs-top-cell strong').textContent(),'24 / 25 | 00:43');assert.equal(await next.locator('.fs-aa-label').textContent(),'Attack Next');assert.equal(await save.locator('.fs-aa-save-label').textContent(),'Save Chain');assert.equal(await status.locator('.fs-aa-current-mode').textContent(),'War');assert.equal(await next.evaluate(n=>n.getBoundingClientRect().height),42);
       assert(await status.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
       await status.screenshot({path:out+'/command-row-war-'+width+'.png'});
       await next.click();await save.click();const retal=status.locator('.fs-aa-retal');assert(await retal.isVisible());await retal.click();
@@ -43,7 +43,7 @@ const markup='<div id="factionstaxx-status-host" class="staxx-v2 fs-active-war">
 await status.evaluate(n=>{n.classList.remove('fs-active-war');n.querySelector('.fs-war-comp-rank').hidden=true;n.querySelector('.fs-top-data').classList.remove('fs-war-bar');n.querySelectorAll('.fs-war-only-cell').forEach(x=>x.hidden=true);n.querySelectorAll('.fs-normal-only,.fs-training-jump').forEach(x=>x.hidden=false);n.querySelectorAll('.fs-travel-jump,.fs-medical-jump,.fs-war-jump,.fs-combat-controls button[aria-pressed=true]').forEach(x=>x.hidden=true);n.querySelector('.fs-top-phase').textContent='Training';n.querySelector('.fs-top-plan').textContent='Next: Gym';});a=await measure();console.log(width,'normal',a);assert(a.scroll<=a.width+1);assert(a.hidden);assert.equal(a.barDisplay,'flex');assert.equal(await status.locator('.fs-combat-controls button:visible').count(),5);assert.deepEqual(await status.locator('.fs-combat-controls button:visible').allTextContents(),['FFS','Faction drugs','Fly','Gym','Crimes']);if(process.env.FS_COMMAND_ROW_PREVIEW==='1'){
  await p.evaluate(()=>{const x=window.__commandPreview;x.mug={...x.model,retaliation:null,view:{...x.model.view,mode:'mug',queueMode:'mug',targetId:999},chainSave:{visible:false,canOpen:false},presentation:{...x.model.presentation,tone:'normal',dropdown:{modes:x.model.presentation.dropdown.modes.map(m=>({...m,active:m.id==='mug',preferred:m.id==='mug'}))}}};x.renderer.render(x.mug);});
  const next=status.locator('.fs-aa-next'),save=status.locator('.fs-aa-save'),drop=status.locator('.fs-aa-drop');
- assert(await next.isVisible());assert(await save.isVisible());assert(await save.isDisabled());assert.equal(await status.locator('.fs-aa-current-mode').textContent(),'Mug');
+ assert(await next.isVisible());assert(await save.isHidden());assert(await save.isDisabled());assert.equal(await status.locator('.fs-aa-current-mode').textContent(),'Mug');
  assert(await status.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
  await status.screenshot({path:out+'/command-row-mug-'+width+'.png'});
  await save.evaluate(n=>n.click());assert.equal(await p.evaluate(()=>window.__commandPreview.intents.length),3);assert.equal(await status.locator('.fs-aa-retal').isVisible(),false);
@@ -54,7 +54,7 @@ await status.evaluate(n=>{n.classList.remove('fs-active-war');n.querySelector('.
  await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.render({...x.mug,view:{state:'checking',canOpen:false,targetId:null},presentation:{...x.mug.presentation,canOpen:false,ff:null,count:0}});});assert(await next.isVisible());assert(await next.isDisabled());
  await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.render(null);});assert.equal(await status.locator('.fs-aa-bar').isVisible(),false);assert.equal(await status.locator('.fs-command-strip').isVisible(),false);
  // Cold start on Training: no war chain or visible attack model to keep the row open.
- await p.evaluate(()=>{const x=window.__commandPreview,f=document.createElement('div');f.className='fs-aa-group fs-command-fallback';for(const label of ['Attack Next','Save Chain','Settings']){const b=document.createElement('button');b.textContent=label;b.disabled=label!=='Settings';f.append(b);}x.slot.parentElement.prepend(f);x.fallback=f;});
+ await p.evaluate(()=>{const x=window.__commandPreview,f=document.createElement('div');f.className='fs-aa-group fs-command-fallback';for(const label of ['Attack Next','Settings']){const b=document.createElement('button');b.textContent=label;b.disabled=label!=='Settings';f.append(b);}x.slot.parentElement.prepend(f);x.fallback=f;});
  assert(await status.locator('.fs-command-fallback').isVisible());assert(await status.locator('.fs-command-fallback button').first().isDisabled());
  assert((await p.evaluate(()=>window.__commandPreview.read())).valid);
  await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.render(x.mug);});
@@ -71,7 +71,7 @@ await status.evaluate(n=>{
  const row=n.querySelector('.fs-command-strip'),chain=row.querySelector('.fs-top-cell');chain.hidden=false;
  const drug=n.querySelector('.fs-top-data .fs-top-cell');drug.hidden=false;drug.classList.add('fs-command-drug');row.append(drug);
  const energy=document.createElement('span');energy.className='fs-top-cell fs-command-energy';energy.innerHTML='<span class="fs-top-label">E</span><strong class="fs-top-value" data-tone="danger">24/150</strong>';row.append(energy);
- const actions=row.querySelector('.fs-command-actions'),fallback=document.createElement('div');fallback.className='fs-aa-group fs-command-fallback';for(const label of ['Attack Next','Save Chain','Settings']){const control=document.createElement('button');control.textContent=label;fallback.append(control);}actions.append(fallback);
+ const actions=row.querySelector('.fs-command-actions'),fallback=document.createElement('div');fallback.className='fs-aa-group fs-command-fallback';for(const label of ['Attack Next','Settings']){const control=document.createElement('button');control.textContent=label;fallback.append(control);}actions.append(fallback);
  const header=document.createElement('header');header.id='headerroot';header.style.cssText='position:fixed;top:0;left:0;right:0;height:42px;background:#222;z-index:10';document.body.prepend(header);document.body.style.paddingTop='42px';
  const filler=document.createElement('div');filler.style.height='1800px';document.body.append(filler);
  n.style.setProperty('--fs-native-header-offset','42px');n.dataset.compactSticky='true';
@@ -128,9 +128,9 @@ await p.evaluate(({fn})=>{
  lead.style.height='180px';tail.style.height='1800px';tail.id='scroll-reference';tail.style.marginTop='8px';parent.style.cssText='width:77%;margin:0 auto';anchor.style.cssText='display:block;height:0';
  n.style.removeProperty('max-width');n.style.removeProperty('margin-inline');n.before(parent);parent.append(lead,anchor,n,tail);
  n.dataset.layoutPhase='normal:peace';n.dataset.headerDisplay='compact';
- window.__stickyPrefs={mode:'compact',sticky:true};window.__syncSticky=new Function('barHost','fsHeaderScrollAnchor','panel','barResuming','fsHeaderDisplayPrefs',fn+';return fsSyncCompactHeaderStickiness')(n,anchor,{hidden:true},false,()=>window.__stickyPrefs);
+ window.__stickyPrefs={mode:'compact',sticky:true};window.__syncSticky=new Function('barHost','fsHeaderScrollAnchor','panel','barResuming','fsHeaderDisplayPrefs','identity',fn+';return fsSyncCompactHeaderStickiness')(n,anchor,{hidden:true},false,()=>window.__stickyPrefs,{id:123});
  window.scrollTo(0,0);window.__syncSticky();window.__stickyThreshold=anchor.getBoundingClientRect().top-42;
-},{fn:source.slice(source.indexOf('function fsCompactHeaderOffset('),source.indexOf('function fsNormalizeHeaderPrefs('))+source.slice(source.indexOf('function fsStickyHeaderDisplay('),source.indexOf('function syncLauncher('))});
+},{fn:source.slice(source.indexOf('let fsAttackHeaderOverride='),source.indexOf('fsHeaderStyleSelect.onchange='))+source.slice(source.indexOf('function fsCompactHeaderOffset('),source.indexOf('function fsNormalizeHeaderPrefs('))+source.slice(source.indexOf('function fsStickyHeaderDisplay('),source.indexOf('function syncLauncher('))});
 await p.waitForFunction(()=>window.scrollY===0);
 await p.evaluate(()=>window.__syncSticky());
 assert.equal(await status.getAttribute('data-header-display'),'compact');

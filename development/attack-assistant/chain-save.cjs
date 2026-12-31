@@ -46,8 +46,8 @@ function chainSaveModel(input,buildPlan){
  const result=(state,extra={})=>({state,visible:state!=='hidden',icon:'link',label:'Save',accessibleLabel:'Chain save: outside ranked war hit',canOpen:false,targetId:null,ff:null,count:0,urgent:false,...extra});
  if(preferences?.enabled!==true||preferences?.showTopBar!==true||preferences?.chainSave?.enabled!==true||!id(actor?.id)||actor.authorized!==true||!fresh(actor.authorizationAt,limits?.authorizationMs))return result('hidden');
  if(!fresh(war?.at,limits?.orderMs)||war.active!==true||!id(war.id)||!id(war.opponentFactionId))return result('hidden');
+ if(chain?.active!==true||chain.actorId!==actor.id||!fresh(chain.at,limits?.chainMs)||!Number.isFinite(chain.endsAt)||chain.endsAt<=now)return result('hidden',{reason:'No confirmed active chain'});
  if(war.order!=='attack')return result('hold',{reason:'Leadership attack order not confirmed'});
- if(chain?.active!==true||chain.actorId!==actor.id||!fresh(chain.at,limits?.chainMs)||!Number.isFinite(chain.endsAt)||chain.endsAt<=now)return result('checking',{reason:'No confirmed active chain'});
  const remainingMs=chain.endsAt-now;
  const settings=chainSaveSettings(preferences.chainSave);
  if(!settings)return result('checking',{reason:'Invalid Chain Save settings'});

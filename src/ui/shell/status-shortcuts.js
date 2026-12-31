@@ -38,8 +38,8 @@ const fsAttackFallbackNext=button('Attack Next',fsAttackCommandFallback,event=>{
  if(event?.isTrusted===true&&!fsAttackFallbackNext.disabled&&fsAttackCommandFallback.getClientRects().length)
   void fsAttackRefreshCommand();
 },'fs-aa-next');
-const fsAttackFallbackSave=button('Save Chain',fsAttackCommandFallback,()=>{},'fs-aa-save');
-for(const b of [fsAttackFallbackNext,fsAttackFallbackSave]){b.disabled=true;b.title='Attack Assistant is not ready. Open Settings to check access and preferences.';}
+fsAttackFallbackNext.disabled=true;
+fsAttackFallbackNext.title='Attack Assistant is not ready. Open Settings to check access and preferences.';
 const fsAttackFallbackSettings=button('Settings',fsAttackCommandFallback,()=>{if(fsAttackCommandFallbackAllowed())fsAttackOpenCombatSettings();});
 fsAttackFallbackSettings.title='Open Attack Assistant settings';
 function fsAttackCommandFallbackAllowed(){

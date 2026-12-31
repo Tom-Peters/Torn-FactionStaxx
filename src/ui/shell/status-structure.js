@@ -19,6 +19,19 @@ fsHeaderStyleSelect.value='compact';fsHeaderStyleSelect.disabled=true;
 function fsHeaderStyleChoice(prefs){
  return prefs.mode==='compact'&&!prefs.sticky?'static':prefs.mode;
 }
+// Combat has a page-local display choice. Never write this override to Appearance.
+let fsAttackHeaderOverride=null;
+function fsAttackHeaderRoute(){
+ if(typeof location==='undefined'||!['/loader.php','/page.php'].includes(location.pathname))return '';
+ const params=new URLSearchParams(location.search);
+ return params.get('sid')==='attack'&&params.getAll('sid').length===1?location.pathname+location.search:'';
+}
+function fsPageHeaderPrefs(prefs,id){
+ const route=fsAttackHeaderRoute();
+ if(fsAttackHeaderOverride?.route!==route||fsAttackHeaderOverride?.id!==id)fsAttackHeaderOverride=null;
+ if(!route)return prefs;
+ return {...prefs,...(fsAttackHeaderOverride?.style||{mode:'minimal'})};
+}
 fsHeaderStyleSelect.onchange=()=>{
  const prior=fsHeaderDisplayPrefs(),choice=fsHeaderStyleSelect.value;
  if(barResuming||!statusBarAllowed()){fsHeaderStyleSelect.value=fsHeaderStyleChoice(prior);return;}
@@ -27,7 +40,9 @@ fsHeaderStyleSelect.onchange=()=>{
   next.mode='compact';
   next.sticky=choice==='compact';
  }
- if(!fsSaveHeaderDisplayPrefs(next)){fsHeaderStyleSelect.value=fsHeaderStyleChoice(prior);return;}
+ const route=fsAttackHeaderRoute();
+ if(route)fsAttackHeaderOverride={id:identity.id,route,style:{mode:next.mode,sticky:next.sticky}};
+ else if(!fsSaveHeaderDisplayPrefs(next)){fsHeaderStyleSelect.value=fsHeaderStyleChoice(prior);return;}
  barHost.style.removeProperty('min-height');
  paintStatusBar();
  fsRefreshHeaderDisplaySettings();
