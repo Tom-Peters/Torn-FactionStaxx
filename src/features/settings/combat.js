@@ -150,9 +150,9 @@ function fsAttackRecheckPhase(s){
  fsAttackResumeChecked=false;
  void fsAttackResumeNavigationAccess();
 }
-var fsAttackResumeChecked=false,fsAttackResumeGeneration=0,fsAttackOffline=false;
+var fsAttackResumeChecked=false,fsAttackResumePending=null,fsAttackResumeGeneration=0,fsAttackOffline=false;
 function fsAttackSuspendNavigationAccess(){
- fsAttackPhaseRetryEpoch=null;fsAttackResumeChecked=false;fsAttackResumeGeneration++;
+ fsAttackPhaseRetryEpoch=null;fsAttackResumeChecked=false;fsAttackResumePending=null;fsAttackResumeGeneration++;
 }
 async function fsAttackResumeNavigationAccess(){
  if(fsAttackOffline||fsAttackResumeChecked||document.hidden||!statusBarAllowed()||connecting)return;
@@ -184,18 +184,21 @@ async function fsAttackResumeNavigationAccess(){
  const id=identity.id,auth=session.token,epoch=connectionEpoch;
  const current=()=>{const b=fsAttackAccountSnapshot();return generation===fsAttackResumeGeneration&&!connecting&&!document.hidden&&identity?.id===id&&session?.token===auth&&connectionEpoch===epoch&&b.actorId===id&&b.featureConsent&&b.attackDeveloperOptIn&&b.consentEpoch===c.consentEpoch;};
  // Never reuse the previous admission, including after a rapid app switch.
- const owner=fsAttackTransportOwner();
- if(owner&&await owner.whenSettled()!==true)return;
- if(current())void v3Request('me','GET',auth,null,current).then(me=>{
+ fsAttackResumePending=generation;
+ try{
+  const owner=fsAttackTransportOwner();
+  if(owner&&await owner.whenSettled()!==true||!current())return;
+  const me=await v3Request('me','GET',auth,null,current);
   // Restore only a previously opted-in session. Open Settings owns its own read.
   if(!current()||!fsAttackConfirmPhase(me,id)||fsAttackAdvertisedSettings())return;
   const runtime=fsAttackRuntimeOwner();
   // A completed preference read can mount the queue immediately. Do not
   // wait for the next one-second shell pulse or reuse a previous admission.
-  return runtime?.load('preferences').then(loaded=>{
-   if(loaded&&current()&&!fsAttackAdvertisedSettings()&&runtime===fsAttackRuntimeOwner())return runtime.tick();
-  });
- }).catch(()=>{}).finally(()=>fsAttackQueueSettingsRefresh());
+  if(await runtime?.load('preferences')&&current()&&!fsAttackAdvertisedSettings()&&runtime===fsAttackRuntimeOwner())await runtime.tick();
+ }catch{}finally{
+  if(fsAttackResumePending===generation)fsAttackResumePending=null;
+  fsAttackQueueSettingsRefresh();
+ }
 }
 function fsAttackSettingsAuthority(){
  try{

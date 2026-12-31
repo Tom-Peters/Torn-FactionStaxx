@@ -591,3 +591,27 @@ test('FF fallback needs five recent outcomes across three comparable players and
  rows.get(33).ff=1.75;assert.equal(estimate().chance,71);
  assert.equal(r.policy(12,now).similar(40,1.5,rows),null);
 });
+
+test('Fastest uses fresh estimated totals inside FF bands and yields to the urgent Chain timer',async()=>{
+ const {s,mine}=member(11,'chain');
+ Object.assign(s,{auth:'x'.repeat(64),pageToken:'p',revision:1,foreground:true,enabled:true,authorizationAt:now});
+ s.preferences.modes.chain.queueSize=5;
+ mine.rows.get(31).total=500000;
+ mine.rows.get(32).total=200000;
+ Object.assign(mine.rows.get(33),{ff:1.25,total:50000});
+ const store=new Map(),calls=[];
+ const list=createSavedOpponents({readContext:()=>s,sortIO:{read:k=>store.get(k),write:(k,v)=>store.set(k,v)},
+  request:async()=>{calls.push('queue');return {actorId:11,at:now,mode:'chain',pool:{page:0,total:3,recent:3,oldest:now,latest:now},
+   candidates:[31,32,33].map(id=>({id,level:90,observedAt:now,lastActionAt:now-30*86400000}))};},
+  rankPersonal:async rows=>({...rankSavedOpponents(rows,s,mine),latestFF:()=>mine.rows,live:()=>true})});
+ await list.best(11,'chain',()=>true,()=>{});
+ for(let i=0;i<4;i++)list.priority(11,'chain',true);
+ assert.equal(store.get('fs-aa-order-11-chain'),'Fastest');
+ const ids=urgent=>list.queue(11,'chain',[],null,null,urgent).map(r=>r.id);
+ assert.deepEqual(ids(false),[32,31,33]);
+ assert.deepEqual(ids(true),[31,32,33]);
+ assert.equal(list.priority(11,'chain'),'Fastest');
+ s.preferences.outsideTargets.blacklist='32';assert.deepEqual(ids(false),[31,33]);
+ mine.rows.get(31).updatedAt=now-29*86400000;assert.deepEqual(ids(false),[33]);
+ assert.deepEqual(calls,['queue']);
+});

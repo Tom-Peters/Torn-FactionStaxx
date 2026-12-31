@@ -72,9 +72,10 @@ function createAttackController(d){
    // A fast queue can precede history ranking. Use existing personal results
    // for the display only, without changing ordering or issuing a read.
    if(view.mode!=='war'&&view.lineup?.length){
-    view.lineup=view.lineup.map(row=>{
+    view.lineup=view.lineup.map(r=>{
+     const sample=matchup?.(r.id);
+     const row={...r,beaten:r.win===true||r.wins>0||sample?.wins>0};
      if(Number.isFinite(row.chance))return row;
-     const sample=matchup?.(row.id);
      if(!sample||sample.wins+sample.losses<3){
       const peer=row.similar;
       return peer?{...row,chance:peer.chance,fightsSeen:peer.wins+peer.losses,viaFF:true}:row;
@@ -1021,6 +1022,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  function icon(parent,key){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');svg.setAttribute('class','fs-aa-icon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',paths[key]||paths.swords);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);parent.replaceChildren(svg);}
  function button(parent,cls,label){const n=node('button',cls,parent);n.type='button';n.setAttribute('aria-label',label);return n;}
  const next=button(group,'fs-aa-next','Next opponent'),nextIcon=node('span','fs-aa-icon-wrap',next),nextText=node('span','fs-aa-text',next),name=node('span','fs-aa-name',nextText),label=node('span','fs-aa-label',nextText),meta=node('span','fs-aa-meta',nextText),order=node('span','fs-aa-order',next);
+ const pick=commandStrip?node('span','fs-aa-pick-info',nextText):null;
+ if(pick)pick.hidden=true;
  const skipNow=commandStrip?button(group,'fs-aa-skip','Skip opponent'):null;
  if(skipNow)skipNow.hidden=true;
  const targets=commandStrip&&savedOpponents?button(group,'fs-aa-targets','Targets'):null;
@@ -1120,7 +1123,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    const e=war&&t?.estimate;
    const pct=probability(t,war);
    difficulty(row,pct);
-   place.stats.textContent=battleStats(t?.total);
+   place.stats.textContent=[t?.beaten?'\u2713 Beaten before':'',battleStats(t?.total)].filter(Boolean).join(' \u00b7 ');
+   row.dataset.beaten=String(t?.beaten===true);
    place.stats.hidden=!place.stats.textContent;
    forecast.hidden=!e&&pct===null&&place.stats.hidden;
    chance.textContent=pct===null?(e?'Win \u00b7 need 3 results':''):
@@ -1313,7 +1317,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    return;
   }
   if(chain){
-   queueReason.textContent=(v.urgent?'Lowest FF':v.queueSort)+' \u00b7 '+t.days+'d inactive \u00b7 Minimum '+summary.inactive+'d';
+   queueReason.textContent=(v.urgent?'Lowest FF':v.queueSort==='Fastest'?'Fastest \u00b7 Low stats within 0.25 FF bands':v.queueSort)+' \u00b7 '+t.days+'d inactive \u00b7 Minimum '+summary.inactive+'d';
   }else{
    const paid=t.mugCount?t.paid+'/'+t.mugCount+' paid':'No payout history';
    const estimate=Number.isFinite(t.per25)?'Est. $'+t.per25.toLocaleString('en-US')+' / 25E':'Too few samples';
@@ -1681,6 +1685,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(view.queued&&view.mode==='mug'&&Number.isFinite(view.per25))preview.textContent+=' \u00b7 Est. $'+view.per25.toLocaleString('en-US')+' / 25E';
   sortOutside.hidden=!view.queueSort;
   sortOutside.textContent=view.queueSort?'Priority \u00b7 '+view.queueSort:'';
+  sortOutside.setAttribute('aria-label',sortOutside.textContent||'Queue priority');
   countdown(w);renderHolds(w);
   warOptions.hidden=!w||w.mode!=='war';
   const budget=view.budget;
@@ -1823,6 +1828,14 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    node('span','fs-aa-pick-name',meta).textContent=t.name?.trim()||'#'+t.id;
    node('span','fs-aa-pick-stat',meta).textContent=' \u00b7 '+metric;
   }
+  const shown=inWar?(w.previous||w.contested?null:w.prepared||t):validNext&&!view.openStatus?outsidePick:null;
+  if(pick){
+   const total=battleStats(shown?.total);
+   pick.textContent=total?total.replace('Est. stats ','~')+' BS'+(shown.beaten?' \u2713':''):shown?.beaten?'\u2713 Won':'';
+   pick.hidden=!pick.textContent;
+   pick.title=[total,shown?.beaten?'Previously beaten':''].filter(Boolean).join(' \u00b7 ');
+   next.dataset.beaten=String(shown?.beaten===true);
+  }
   // Only a positively observed active fight collapses actions. Keep the
   // backup, chain clock and orders. Do not collapse on Start Fight or error.
   const fighting=commandStrip&&(w?.active===true||view.state==='fighting');
@@ -1834,8 +1847,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    drop.disabled=true;
   }
   const reason=view.lookup||findNext?null:view.reason;
-  const accessible=[...new Set([view.openStatus,battleStats(outsidePick?.total),outsidePick?.viaFF?'Similar FF results':null,pct!==null?'Estimated win '+pct+'%':null,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
-  next.setAttribute('aria-label',w?.mode==='war'?[label.textContent,identity.textContent,meta.textContent,battleStats(t?.total),t?.estimate?.viaFF?'Similar FF results':null,w.preview&&pct!==null?'Estimated win '+pct+'%':null,eligible.textContent,w.warning,warningText,preview.textContent].filter(Boolean).join(', '):accessible);
+  const accessible=[...new Set([view.openStatus,pick?.title,outsidePick?.viaFF?'Similar FF results':null,pct!==null?'Estimated win '+pct+'%':null,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
+  next.setAttribute('aria-label',w?.mode==='war'?[label.textContent,identity.textContent,meta.textContent,pick?.title,t?.estimate?.viaFF?'Similar FF results':null,w.preview&&pct!==null?'Estimated win '+pct+'%':null,eligible.textContent,w.warning,warningText,preview.textContent].filter(Boolean).join(', '):accessible);
   // PDA can keep a native tooltip visible after the button has changed.
   if(commandStrip&&(w||info||view.recheckId||findNext||view.openBusy))next.removeAttribute?.('title');
   else next.title=w?.preview?warHelp.textContent:accessible;
@@ -4222,7 +4235,7 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
 function createSavedOpponents({results,readContext,request,rankPersonal,queueCache,readTrail,writeTrail,currentTarget,openPage,sortIO}){
  // Saved hints are manual page links only. They never enter the live
  // evidence, reservation or game action paths.
- const sorts={chain:['Easy wins','Balanced','Higher FF','Favourites'],mug:['Easy wins','Payout','Recent activity','Favourites']};
+ const sorts={chain:['Easy wins','Balanced','Higher FF','Favourites','Fastest'],mug:['Easy wins','Payout','Recent activity','Favourites']};
  let ordering,favourites;
  function stars(actor,mode){
   const s=context();if(!s||s.actorId!==actor||s.mode!==mode||!sortIO)return null;
@@ -4544,6 +4557,10 @@ function createSavedOpponents({results,readContext,request,rankPersonal,queueCac
    eligible.sort((a,b)=>Number(marked.has(b.id))-Number(marked.has(a.id))||a.value-b.value);
   }
   if(sort==='Easy wins')eligible.sort((a,b)=>a.value-b.value||b.score-a.score);
+  // Speed proxy only. Compare estimated totals within quarter-FF bands.
+  // Unknown totals fall back to difficulty after known estimates in the band.
+  if(sort==='Fastest')eligible.sort((a,b)=>Math.floor(4*a.value)-Math.floor(4*b.value)||
+   (a.total??Infinity)-(b.total??Infinity)||a.value-b.value||b.score-a.score||a.id-b.id);
   if(sort==='Higher FF')eligible.sort((a,b)=>b.value-a.value);
   if(sort==='Recent activity')eligible.sort((a,b)=>seen.get(b.id)-seen.get(a.id));
   if(sort==='Payout'){
@@ -4966,13 +4983,15 @@ function rankWar(rows,ff,s,config,blocked){
   const finish=t.hits>=2||t.online&&t.hits>0||s.order==='suppression'?'Hospitalise':
    !t.online&&!t.hits&&config.strategy!=='Respect'&&!['push','chain'].includes(s.order)?'Mug':'Leave';
   const estimate=estimateWar(t,s.summary,s.tips);
+  // Only direct results can mark a win. Similar FF samples are forecasts.
+  const beaten=proven||estimate.wins>0||s.tips?.matchup?.(t.id)?.wins>0;
   if(estimate.chance===null){
    const peers=s.tips?.similar?.(t.id,f.ff,ff);
    if(peers)Object.assign(estimate,{...peers,viaFF:true});
   }
   const total=Number.isFinite(f.total)&&f.total>0?f.total:null;
   const perEnergy=estimate.respect===null?null:estimate.respect/25;
-  (t.until?soon:ready).push({...t,recentLoss,ff:f.ff,total,perEnergy,preference,score,finish,estimate});
+  (t.until?soon:ready).push({...t,beaten,recentLoss,ff:f.ff,total,perEnergy,preference,score,finish,estimate});
  }
  // In a coordinated pool, a repeat hitter who is neither this member's
  // first choice nor their reserve can be handled by another teammate.

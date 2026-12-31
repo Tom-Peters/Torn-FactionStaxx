@@ -130,10 +130,13 @@ function fsSyncStatusShortcuts(){
     else if(now<fsAttackBarRetryAt)label='Retry '+Math.ceil((fsAttackBarRetryAt-now)/1000)+'s';
     else retry=!!ctx&&!!owner&&!fsSessionWaitUntil()&&!fsTornCooldownUntil();
    }
+   // A pending restoration is read-only. Keep real access failures actionable.
+   if(['Check access','Check settings'].includes(label)&&!fsAttackOffline&&
+      (!fsAttackResumeChecked||fsAttackResumePending===fsAttackResumeGeneration))label='Loading targets';
   }catch{}
   fsAttackFallbackNext.disabled=!retry;
   if(fsAttackFallbackNext.textContent!==label)fsAttackFallbackNext.textContent=label;
-  fsAttackFallbackNext.title=retry?'Verify access and reload Attack Assistant':label+' - open Settings to check Attack Assistant';
+  fsAttackFallbackNext.title=retry?'Verify access and reload Attack Assistant':label==='Loading targets'?label:label+' - open Settings to check Attack Assistant';
  }
  if(barResuming)return;
  const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),event=allowed&&!war?fsChristmasDisplayMode():null,other=allowed&&!war?fsOtherActiveEvent():null,training=allowed&&!war&&event!=='event'&&!other&&['training','peace','recovery'].includes(verified?.war?.phase);

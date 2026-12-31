@@ -91,7 +91,7 @@ async function pollStatusBar(){
 function fsCommandEnergyView(native,cached){
  const valid=b=>Number.isSafeInteger(b?.current)&&b.current>=0&&Number.isSafeInteger(b?.maximum)&&b.maximum>0;
  const b=valid(native)?native:valid(cached)?cached:null;
- return {text:b?b.current+'/'+b.maximum:'\u2014',tone:b?(b.current<25?'danger':'good'):'unknown',source:b===null?'Unavailable':b===native?'Visible Torn energy':'Recent Torn reading'};
+ return {attacks:b?Math.floor(b.current/25):null,text:b?b.current+'/'+b.maximum:'\u2014',tone:b?(b.current<25?'danger':'good'):'unknown',source:b===null?'Unavailable':b===native?'Visible Torn energy':'Recent Torn reading'};
 }
 function fsPaintCommandTelemetry(now){
  fsHeaderStyleSelect.value=fsHeaderStyleChoice(fsPageHeaderPrefs(fsHeaderDisplayPrefs(),identity?.id));fsHeaderStyleSelect.disabled=!statusBarAllowed()||barResuming;barHost.dataset.currentGym=String(location.pathname==='/gym.php');
@@ -110,8 +110,13 @@ function fsPaintCommandTelemetry(now){
  const energy=fsCommandEnergyView(native,cache?.at<=now?cache.energy:null);
  fsPersonalEnergyValue.textContent=energy.text;
  fsPersonalEnergyValue.dataset.tone=energy.tone;
- fsPersonalEnergyCell.title=energy.source;
- fsPersonalEnergyCell.setAttribute('aria-label','Personal energy '+energy.text+'; '+energy.source);
+ const hits=energy.attacks;
+ fsPersonalEnergyCell.dataset.stacked=String(hits>=40);
+ fsEnergyAttacks.hidden=hits===null;
+ fsEnergyAttacks.textContent=hits===null?'':'\u2694\ufe0e'+hits;
+ const detail=hits===null?'':' \xb7 '+hits+' attack'+(hits===1?'':'s')+' at 25 energy each';
+ fsPersonalEnergyCell.title=energy.source+detail;
+ fsPersonalEnergyCell.setAttribute('aria-label','Personal energy '+energy.text+'; '+energy.source+detail);
  fsChainCell.hidden=!chain;
  fsChainCell.disabled=!chain||warMode(verified.war)!=='war';
  if(chain)fsPaintChainClock(now);else{delete barHost.dataset.chainWarning;delete barHost.dataset.chainState;}

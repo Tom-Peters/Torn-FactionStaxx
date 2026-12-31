@@ -409,7 +409,7 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
 function createSavedOpponents({results,readContext,request,rankPersonal,queueCache,readTrail,writeTrail,currentTarget,openPage,sortIO}){
  // Saved hints are manual page links only. They never enter the live
  // evidence, reservation or game action paths.
- const sorts={chain:['Easy wins','Balanced','Higher FF','Favourites'],mug:['Easy wins','Payout','Recent activity','Favourites']};
+ const sorts={chain:['Easy wins','Balanced','Higher FF','Favourites','Fastest'],mug:['Easy wins','Payout','Recent activity','Favourites']};
  let ordering,favourites;
  function stars(actor,mode){
   const s=context();if(!s||s.actorId!==actor||s.mode!==mode||!sortIO)return null;
@@ -731,6 +731,10 @@ function createSavedOpponents({results,readContext,request,rankPersonal,queueCac
    eligible.sort((a,b)=>Number(marked.has(b.id))-Number(marked.has(a.id))||a.value-b.value);
   }
   if(sort==='Easy wins')eligible.sort((a,b)=>a.value-b.value||b.score-a.score);
+  // Speed proxy only. Compare estimated totals within quarter-FF bands.
+  // Unknown totals fall back to difficulty after known estimates in the band.
+  if(sort==='Fastest')eligible.sort((a,b)=>Math.floor(4*a.value)-Math.floor(4*b.value)||
+   (a.total??Infinity)-(b.total??Infinity)||a.value-b.value||b.score-a.score||a.id-b.id);
   if(sort==='Higher FF')eligible.sort((a,b)=>b.value-a.value);
   if(sort==='Recent activity')eligible.sort((a,b)=>seen.get(b.id)-seen.get(a.id));
   if(sort==='Payout'){

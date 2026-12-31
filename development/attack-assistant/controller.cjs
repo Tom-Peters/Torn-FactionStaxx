@@ -69,9 +69,10 @@ function createAttackController(d){
    // A fast queue can precede history ranking. Use existing personal results
    // for the display only, without changing ordering or issuing a read.
    if(view.mode!=='war'&&view.lineup?.length){
-    view.lineup=view.lineup.map(row=>{
+    view.lineup=view.lineup.map(r=>{
+     const sample=matchup?.(r.id);
+     const row={...r,beaten:r.win===true||r.wins>0||sample?.wins>0};
      if(Number.isFinite(row.chance))return row;
-     const sample=matchup?.(row.id);
      if(!sample||sample.wins+sample.losses<3){
       const peer=row.similar;
       return peer?{...row,chance:peer.chance,fightsSeen:peer.wins+peer.losses,viaFF:true}:row;
