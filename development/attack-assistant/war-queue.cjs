@@ -3,7 +3,7 @@ const {retaliationHaptic}=require('./top-bar-presentation.cjs');
 // Advisory page links only. Keep FF, settings and tab history private to the viewer.
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(t,n,ms)=>Number.isSafeInteger(t)&&t>0&&t<=n&&n-t<ms;
-const choices={strategy:['Balanced','Easy','Respect'],activity:['Online first','Offline first','Any activity'],lead:[10,5,15,30,0],overflow:['Auto','Off'],spread:['On','Off'],hospital:['Off','On']};
+const choices={wins:['On','Off'],strategy:['Balanced','Easy','Respect'],activity:['Online first','Offline first','Any activity'],lead:[10,5,15,30,0],overflow:['Auto','Off'],spread:['On','Off'],hospital:['Off','On']};
 const modes=['war','chain','mug'];
 // Respect is already the member's mean per recorded attempt. Multiplying
 // by the win probability again would penalise unsuccessful attempts twice.
@@ -13,7 +13,9 @@ function estimateWar(t,summary,tips){
  const wins=past?.wins??t.wins,losses=past?.losses??t.losses,n=wins+losses;
  const chance=Number.isSafeInteger(n)&&n>=3?Math.min(99,Math.max(1,Math.round(100*(wins+1)/(n+2)))):null;
  const complete=Number.isSafeInteger(summary?.attempts)&&summary.attempts>=count&&summary.measured===summary.attempts;
- const respect=complete&&count>=3&&Number.isFinite(t.respect)&&t.respect>=0?t.respect:null;
+ const history=tips?.respect?.(t.id);
+ const respect=complete&&count>=3&&Number.isFinite(t.respect)&&t.respect>=0?t.respect:
+  Number.isFinite(history)&&history>=0?history:null;
  return {chance,wins,losses,past:!!past,respect};
 }
 function eligibility(t,f,s,excluded){
@@ -42,7 +44,8 @@ function rankWar(rows,ff,s,config,blocked){
    2*reliability+Number(proven)*0.4+yieldValue*0.35-Math.max(0,f.ff-1.6)*0.8+Math.min(t.hits,3)*0.1;
   const finish=t.hits>=2||t.online&&t.hits>0||s.order==='suppression'?'Hospitalise':
    !t.online&&!t.hits&&config.strategy!=='Respect'&&!['push','chain'].includes(s.order)?'Mug':'Leave';
-  (t.until?soon:ready).push({...t,recentLoss,ff:f.ff,preference,score,finish});
+  const estimate=estimateWar(t,s.summary,s.tips);
+  (t.until?soon:ready).push({...t,recentLoss,ff:f.ff,preference,score,finish,estimate});
  }
  // In a coordinated pool, a repeat hitter who is neither this member's
  // first choice nor their reserve can be handled by another teammate.
@@ -72,12 +75,11 @@ function rankWar(rows,ff,s,config,blocked){
   // If the offline pick was filtered, try the existing online reserve.
   else useReserve=rows.some(t=>!t.online&&t.firstChoice===true&&t.overflow===true);
  }
- const compare=(a,b)=>Number(!!b.assigned)-Number(!!a.assigned)||Number(a.recentLoss)-Number(b.recentLoss)||b.preference-a.preference||
+ const winRank=t=>config.wins==='On'&&config.strategy==='Balanced'?(t.estimate.chance??-1):0;
+ const compare=(a,b)=>Number(!!b.assigned)-Number(!!a.assigned)||Number(a.recentLoss)-Number(b.recentLoss)||winRank(b)-winRank(a)||b.preference-a.preference||
   Number(priority(b))-Number(priority(a))||(priority(b)&&priority(a)?b.hits-a.hits:0)||
   Number(!!b.allocated)-Number(!!a.allocated)||Number(preferred(b))-Number(preferred(a))||b.score-a.score||a.id-b.id;
  ready.sort(compare);soon.sort((a,b)=>a.until-b.until||compare(a,b));
- // Pages beyond the first three use the same in-memory personal history.
- for(const t of [...ready,...soon.slice(0,1)])t.estimate=estimateWar(t,s.summary,s.tips);
  return {ready,soon};
 }
 function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,openPage,page,refresh,readSkips=()=>[]}){
@@ -135,7 +137,7 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
     if(value?.war!==s.warId||v?.target?.id!==value?.target||v.ready.length<2)return false;
     cursor=v.ready[1].id;return true;
    }
-   if(!['strategy','activity'].includes(key))return false;
+   if(!['strategy','activity','wins','hospital'].includes(key))return false;
    cursor=null;
   }
   if(key==='hide'||key==='restore'){
@@ -154,6 +156,7 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
    if(key==='hospital')hospitalWatch=null;
    const values=choices[key];config={...config,[key]:values[(values.indexOf(config[key])+1)%values.length]};
    if(!s.preview)set(slot(s,'settings'),config);
+   else if(key==='hospital'||key==='wins')set(slot(s,'settings'),{...get(slot(s,'settings')),[key]:config[key]});
   }
   return true;
  }
@@ -208,8 +211,8 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
   const previous=hospitalWatch,v=view(s.actorId,readSkips());
   hospitalWatch={at:board.at,observed:board.observed,scope:proof?.scope,page:s.pageToken,
    waiting:new Map(v.soon.map(t=>[t.id,t.until]))};
-  if(!previous||!fresh(previous.at,s.now,60000)||previous.page!==s.pageToken||previous.scope!==proof?.scope||
-     previous.observed>board.observed||!v.safe)return;
+  if(!previous|| !fresh(previous.at,s.now,s.preview?90000:60000)||previous.page!==s.pageToken||previous.scope!==proof?.scope||
+     previous.observed>board.observed||!(s.preview?v.canVisit:v.safe))return;
   // A stale hospital row can disappear at its deadline before the next
   // roster observation. Keep that watch briefly, never infer availability.
   for(const [target,until] of previous.waiting){
@@ -292,15 +295,15 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
      refresh();
      if(!s.preview){
       try{checkRetal(sync());}catch{}
-      try{checkHospital(sync());}catch{}
      }
+     try{checkHospital(sync());}catch{}
     }
    }
   }
  }
  function view(actor,skips=[]){
   const s=sync();if(!s||actor!==s.actorId)return null;
-  const info=page(),active=info.state==='active',safe=info.ordinary||['idle','finished'].includes(info.state);
+  const info=page(),active=info.state==='active',safe=info.ordinary||info.state==='unknown'&&info.navigationOnly===true&&info.reason==='energy-refused'||['idle','finished'].includes(info.state);
   const warning=(valid(board,s)&&board.order)||s.order;
   const wait=waiting(rosterWait,s.now)||waiting(viewerWait,s.now);
   const base={mode,config,hidden:muted.size,summary:valid(board,s)?board.summary:null,war:s.warId,warning:['hold','stack','travel','turtle'].includes(warning)?warning.toUpperCase():'',

@@ -465,3 +465,22 @@ test('Matched queue beyond the first three includes estimates and rechecks the e
  Object.assign(s,{now:s.now+2000});
  assert(!q.visitMatched(1,row.id,[{mode:'war',actorId:1,targetId:row.id,until:s.now+5000}],21,91,s.kickoff,slot));
 });
+test('Balanced prioritises measured chances with a switch to restore activity order',async()=>{
+ const {q,read,rows}=await matchedQueue();
+ rows[1].wins=4;
+ assert.equal(read().target.id,3);
+ assert.equal(read().target.estimate.chance,83);
+ q.update('wins');assert.equal(read().target.id,2);
+ q.update('wins');assert.equal(read().target.id,3);
+ rows[1].wins=2;assert.equal(read().target.id,2);
+});
+test('Matched release vibration waits for a fresh eligible roster change',async()=>{
+ const {q,rows,s,io}=await matchedQueue(),events=[];
+ io.vibrate=v=>events.push(v);
+ s.foreground=true;q.update('hospital');
+ const tick=async()=>{s.now+=60000;s.authorizationAt=s.now;await q.tick();};
+ rows[5].until=s.now+90000;
+ await tick();assert.deepEqual(events,[]);
+ rows[5].until=0;
+ await tick();await tick();assert.deepEqual(events,[[85]]);
+});

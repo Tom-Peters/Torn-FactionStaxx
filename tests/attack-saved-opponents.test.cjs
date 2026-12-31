@@ -559,3 +559,22 @@ test('A local FF update invalidates an old Chain or Mug tap and the warning clea
   mine.rows.get(31).ff=1.2;q.queue(11,mode);assert.equal(q.report(11,mode).risk,undefined);
  }
 });
+test('Respect per attack needs three complete personal measurements and stays in memory',()=>{
+ const {make,data,s,storage}=personal(),r=make();
+ const rows=[1,2,3].map(i=>({...fight(i,31,'Attacked'),respect_gain:i}));
+ r.accept(data(...rows));assert.equal(r.policy(11,s.now).respect(31),2);
+ assert.doesNotMatch(JSON.stringify([...storage]),/respect/i);
+ r.accept(data(...rows,fight(4,31,'Lost')));assert.equal(r.policy(11,s.now).respect(31),null);
+});
+test('A late official result after a matched fight gets one bounded retry and preserves previous outcomes',async()=>{
+ const {make,s,data}=personal();let reads=0;
+ Object.assign(s,{preview:true,warId:21});
+ const r=make(async()=>({...data(...(++reads===1?[]:[fight(8,31,'Lost',0)])),at:s.now}));
+ r.accept(data(fight(7,31,'Attacked',30000)));
+ r.finished({...s,warId:null},31);s.now+=1100;await r.tick();
+ assert.deepEqual(r.policy(11,s.now).matchup(31),{wins:1,losses:0});
+ s.now+=14000;await r.tick();assert.equal(reads,1);
+ s.now+=1000;await r.tick();assert.equal(reads,2);
+ assert.deepEqual(r.policy(11,s.now).matchup(31),{wins:1,losses:1});
+ s.now+=20000;await r.tick();assert.equal(reads,2);
+});

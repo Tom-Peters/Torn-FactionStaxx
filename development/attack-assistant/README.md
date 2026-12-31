@@ -500,3 +500,14 @@ Refs #99 and #156. No backend, schema or URL change. Rollback uses the v0.8.85 t
 - Checks include filtered multi-page browsing, later-page navigation and slot changes, the 80% boundary, skips, hospital changes, fight completion, Chain and Mug. Fixtures use simulated services. No physical PDA acceptance is implied.
 
 Refs #99 and #156. Same update URL and backend. Rollback uses v0.8.86 at c9a2a9b8b72da9e2b17d021c3e24e239182f4c7d via the standard release path.
+
+## v0.8.88 — Compact and Minimal controls
+
+- Stack Drug and E in one column. The Attack Assistant menu holds API usage, opponent, eligibility and release details. An amber menu border signals warnings. Travel, Meds and War remain in Compact. The enhanced War List switch stays above the native faction list even when off. War opens that page without changing the preference.
+- Open Next can navigate on a verified attack page displaying Torn's visible low-energy refusal with no fight controls or log. This state never proves a completed fight. Navigation and starting a fight are separate manual actions.
+- Skip becomes Undo for five seconds. The menu can restore the last skipped recommendation on that page until expiry, subject to the same account, mode, war and exact skip record.
+- Balanced favours higher personal win estimates within eligible groups after assignments and recent losses. Win priority can be switched off. Show measured respect per attack with three or more complete results. A confirmed finish refreshes personal history and can retry once for delayed data within the existing API budget.
+- Release vibration is opt-in for matched and live opponents. Two fresh foreground observations must confirm an eligible discharge. Timer expiry alone never triggers a vibration.
+- Offline browser coverage includes Compact and Minimal at 320–480 px, list controls, low energy, Undo, paging, cooldowns, reservation warnings, post-fight updates and mode changes. Actual handset vibration and live combat remain untested.
+
+Refs #99 and #156. Same update URL and backend. Rollback uses the v0.8.87 tree at 9a8cab2b679c1e1761f373dc9044cb30ca6114bf through the existing release process.
