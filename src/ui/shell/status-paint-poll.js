@@ -61,7 +61,12 @@ function fsPaintStatusBarFrame(){
 }
 async function pollStatusBar(){
  if(barHost.hidden||document.hidden||!statusBarAllowed())return;
- void fsRefreshGymReading(Date.now());void fsRefreshGymStats(Date.now());void fsRefreshGymPerks(Date.now());
+ // A matched war owns this refresh window. Keep the local Gym calculator
+ // and shared energy/cooldown readings, without enqueueing Gym requests.
+ if(!warWorkspaceActive()){
+  const at=Date.now();
+  void fsRefreshGymReading(at);void fsRefreshGymStats(at);void fsRefreshGymPerks(at);
+ }
  if(typeof fsRecoverHeaderDrug==='function')void fsRecoverHeaderDrug(Date.now());
  if(barPolling)return;
  const now=Date.now(),needResources=verified.permissions.includes('personal')&&now-barFetchAt>=60000,needGoals=!warWorkspaceActive()&&verified.permissions.includes('objectives')&&(now-barObjectiveAt>=120000||barObjectives&&barObjectives.day!==Math.floor(now/86400000)*86400000);

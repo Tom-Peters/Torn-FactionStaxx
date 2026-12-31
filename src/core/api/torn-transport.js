@@ -39,7 +39,7 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
  // Passive warm-up, outside searches and the identity reserve are unchanged.
  const warViewer=viewer&&typeof hasPdaKey!=='undefined'&&hasPdaKey&&
   ['preparing','stacking','war'].includes(warMode(verified?.war));
- const priority=warViewer?'war-viewer':purpose==='identity'&&identityRoute&&apiKey===PDA_KEY?'identity':warRoute?'war-critical':manual||identityRoute||/\/v2\/user\/(?:bars|cooldowns)(?:\?|$)/.test(url);
+ const priority=warViewer?'war-viewer':purpose==='identity'&&identityRoute&&apiKey===PDA_KEY?'identity':warRoute&&purpose!=='war-preload'?'war-critical':manual||identityRoute||/\/v2\/user\/(?:bars|cooldowns)(?:\?|$)/.test(url);
  // Publish the pending promise before the asynchronous budget reservation.
  let dispatched=false;
  const task=(async()=>{

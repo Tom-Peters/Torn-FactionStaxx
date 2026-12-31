@@ -46,8 +46,8 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   }catch{return null;}
  }
  const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
- let warQueue=null,prewarDue=0;
- function warContext(){
+ let warQueue=null,prewarDue=0,prewarBusy=false;
+ function warContext(preload=false){
   const s=isAdmitted()===true?runtime.current():null;
   if(!s?.foreground||!isHostAvailable(s)||document.visibilityState!=='visible'||document.hasFocus?.()!==true||
      !Number.isSafeInteger(s.authorizationAt)||s.now<s.authorizationAt||s.now-s.authorizationAt>=60000)return null;
@@ -61,26 +61,62 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
       !Number.isFinite(raw.limits?.scheduleMs)||s.now-w.observed>=raw.limits.scheduleMs)return null;
   }else if(!s.warId||w.mode!=='war'||w.warId!==s.warId||w.startAt>s.now)return null;
   const record=preferencePolicy.record(r.preferenceRecord,s.actorId),preferences=preferencePolicy.runtime(record.values);
-  if(!preferences.enabled||!preferences.showTopBar||kickoff&&preferences.preferredMode!=='war')return null;
+  if(!preferences.enabled||!preferences.showTopBar||kickoff&&!preload&&preferences.preferredMode!=='war')return null;
   // This projection belongs only to the local queue. Runtime war authority stays null.
   if(kickoff)return {...s,preferences,maxFF:record.values['modes.war.maxFF'],revision:record.revision,
    preview:true,kickoff,warId:w.warId,opponentId:w.opponentId,warAt:w.observed};
   return {...s,preferences,maxFF:record.values['modes.war.maxFF'],revision:record.revision,opponentId:w.opponentId,
    order:raw.adviceReference?.override?.order||raw.adviceReference?.order};
  }
- // Use only already-observed pre-war opponents. No early page links or claims.
- async function warmWar(s){
-  if(!warIO||!s?.foreground||s.warId||s.now<prewarDue)return;
-  const r=runtime.snapshot()?.preferenceRecord,raw=readInput(s),w=raw?.verified?.war;
-  if(!r?.values?.enabled||r.values.showTopBar===false||r.values.preferredMode==='war'||!agreedKickoff(raw?.verified,s.now)||w.startAt-s.now>3600000)return;
-  const ids=warIO.prewar(s.now).filter(n=>Number.isSafeInteger(n)&&n>0&&n!==s.actorId).slice(0,205);
-  if(!ids.length||!prepareRanking(s.actorId))return;
-  const f=readFFState();if(!f?.enabled||!f.consent||f.busy||f.cooldownUntil>s.now)return;
+ // Cache only the public projection for this admitted match. Never
+ // carry a preview into the live queue or advance its observation time.
+ const memory=warIO?.memory||{};
+ function sameMatch(a,b){
+  return a?.preview&&b?.preview&&['actorId','auth','connectionEpoch','consentEpoch','pageToken','warId','opponentId','kickoff'].every(k=>a[k]===b[k]);
+ }
+ function prepared(s){
+  const saved=memory.roster;
+  if(!sameMatch(s,saved?.scope))return null;
+  const b=saved.board;
+  return b.at<=s.now&&s.now-b.at<60000&&b.observed<=s.now&&s.now-b.observed<90000?b:null;
+ }
+ async function readPreview(s,live,passive=false){
+  const hit=prepared(s);
+  if(hit)return hit;
+  const board=await warIO.preview(s,live,passive);
+  if(!live()||!board||board.actorId!==s.actorId||board.warId!==s.warId||board.opponentId!==s.opponentId||
+     !Array.isArray(board.rows)||board.rows.length>250)return null;
+  const {actorId,auth,connectionEpoch,consentEpoch,pageToken,warId,opponentId,kickoff}=s;
+  memory.roster={scope:{preview:true,actorId,auth,connectionEpoch,consentEpoch,pageToken,warId,opponentId,kickoff},board};
+  return board;
+ }
+ // The current foreground queue gets first use of FF. During preparation
+ // the other modes can preload War on the existing pulse, without a claim.
+ async function warmWar(state){
+  if(!warIO||!state?.foreground||state.warId||prewarBusy||state.now<prewarDue)return;
+  const s=warContext(true);
+  if(!s?.preview||s.preferences.preferredMode==='war'||!prepareRanking(s.actorId))return;
+  const f=readFFState();
+  if(!f?.enabled||!f.consent||!f.cacheScope)return;
+  const live=()=>{
+   const a=warContext(true),ff=readFFState();
+   return !!sameMatch(s,a)&&s.revision===a.revision&&a.preferences.preferredMode!=='war'&&
+    ff?.enabled===true&&ff.consent===true&&ff.cacheScope===f.cacheScope&&ff.combatEpoch===f.combatEpoch;
+  };
+  prewarBusy=true;
   prewarDue=s.now+60000;
-  const live=()=>{const a=runtime.current();return a?.foreground&&a.auth===s.auth&&a.actorId===s.actorId&&a.pageToken===s.pageToken&&
-   a.epoch===s.epoch&&!a.warId&&a.now<w.startAt&&readInput(a)?.verified?.war?.warId===w.warId&&
-   runtime.snapshot()?.preferenceRecord?.values?.enabled===true&&readFFState()?.cacheScope===f.cacheScope;};
-  if(await verifyQueueViewer(live,()=>{})&&live())await offerNativeFF({actorId:s.actorId,ids,key:f.key,cacheScope:f.cacheScope,combatEpoch:f.combatEpoch,live});
+  try{
+   const board=await readPreview(s,live,true);
+   if(!live()||!board?.rows.length)return;
+   const latest=readFFState();
+   if(latest.busy||latest.cooldownUntil>s.now)return;
+   // Give an initial Chain/Mug ranking time to include these IDs in its
+   // own batch. Never delay an outside queue waiting for this roster.
+   if(s.now-s.authorizationAt<5000){prewarDue=s.authorizationAt+5000;return;}
+   const ids=board.rows.map(t=>t.id).slice(0,205);
+   if(await verifyQueueViewer(live,()=>{})&&live())
+    await offerNativeFF({actorId:s.actorId,ids,key:f.key,cacheScope:f.cacheScope,combatEpoch:f.combatEpoch,live});
+  }finally{prewarBusy=false;}
  }
  function locationContext(){
   const s=isAdmitted()===true?runtime.current():null,r=runtime.snapshot();
@@ -239,7 +275,12 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    // Foreground ranking uses the existing FF batch and cooldown. No
    // background job has access to either credential or personal estimate.
    if(!owner.busy&&owner.cooldownUntil<=owner.now&&typeof offerNativeFF==='function'&&ids.length<=100)
-    await offerNativeFF({actorId:owner.actorId,ids,key:owner.key,cacheScope:owner.cacheScope,combatEpoch:owner.combatEpoch,live:current});
+   {
+    const match=queued?warContext(true):null,extra=prepared(match);
+    const batch=extra?[...new Set([...ids,...extra.rows.map(t=>t.id)])].slice(0,205):ids;
+    await offerNativeFF({actorId:owner.actorId,ids:batch,key:owner.key,cacheScope:owner.cacheScope,combatEpoch:owner.combatEpoch,
+     live:extra?()=>current()&&sameMatch(match,warContext(true)):current});
+   }
    if(!current())return null;
    // Attack Next needs current personal FF, not a history download.
    // Only the explicit full ranking requests optional fight and mug logs.
@@ -263,7 +304,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
     const href=nativeCombatPage.href(),o=observeCombatPage({document,href,readStyle:nativeCombatPage.readStyle,actorId:runtime.current()?.actorId});
     return {...o,target:routeTarget(href)};
    };
-   warQueue=createWarQueue({results,current:warContext,io:warIO,readSkips:()=>nativeActionOwner?.readSkips()??[],request:runtime.request,readFF:readFFState,
+   warQueue=createWarQueue({results,current:warContext,io:{...warIO,memory,preview:readPreview},readSkips:()=>nativeActionOwner?.readSkips()??[],request:runtime.request,readFF:readFFState,
     prepare:prepareRanking,verify:verifyQueueViewer,offer:offerNativeFF,page,
     openPage:target=>nativeActions.openAttackPage('/loader.php?sid=attack&user2ID='+target)===true,
     refresh:()=>entry.onNativeRefresh()});
@@ -300,7 +341,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
     if(visible()&&canPrepare(actor,mode))entry.onNativeRefresh();
    });
   }
-  providerServices={...providerServices,...boundary,savedOpponents:{...savedOpponents,results,nativeChain:warIO?.nativeChain,warQueue,warm,canPrepare,viewer,sameViewer:v=>!!v&&v===viewer()},
+  providerServices={...providerServices,...boundary,savedOpponents:{...savedOpponents,results,budget:warIO?.budget,nativeChain:warIO?.nativeChain,warQueue,warm,canPrepare,viewer,sameViewer:v=>!!v&&v===viewer()},
    canFindOutside:mode=>usingPool(mode)||!!outsideContext(mode)||manualLookup(mode),
    findOutside:async({actorId,mode,signal,notice=()=>{},savedId,automatic=false,skips:omitted,excludeId,omit,onPick,locationOnly=false})=>{
     if(signal?.aborted)return false;

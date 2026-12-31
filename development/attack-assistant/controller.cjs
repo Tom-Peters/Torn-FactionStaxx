@@ -22,6 +22,7 @@ function createAttackController(d){
  function model(s){
   const view=topBarModel(commandStrip===true?{...s,separateRetaliation:true}:s,buildPlan),chainSave=chainSaveModel(s,buildPlan),layout=compactLayout({...s.measurement,chainSave});
   const war=commandStrip&&trustedActions&&s.coreOutside?savedOpponents?.warQueue?.view(s.actor.id,s.skips):null;
+  if(commandStrip&&trustedActions&&s.coreOutside)view.budget=savedOpponents?.budget?.(s.now);
   if(war){
    const t=war.target;
    if(war.mode==='war'){

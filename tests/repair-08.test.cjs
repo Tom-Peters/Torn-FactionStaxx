@@ -350,3 +350,14 @@ test('08B verified member defaults are distinct from a missing record or an expl
  assert.equal(p.record({...first,revision:1,values:{enabled:false}},1).values.enabled,false);
  for(const invalid of [null,{...first,actorId:2},{...first,values:{enabled:1}}])assert.throws(()=>p.record(invalid,1));
 });
+
+test('War defers Gym polling while preserving the shared drug refresh',async()=>{
+ const calls=[];
+ const c={barHost:{hidden:false},document:{hidden:false},statusBarAllowed:()=>true,barPolling:true,
+  fsRefreshGymReading:()=>calls.push('reading'),fsRefreshGymStats:()=>calls.push('stats'),
+  fsRefreshGymPerks:()=>calls.push('perks'),fsRecoverHeaderDrug:()=>calls.push('drug'),warWorkspaceActive:()=>true};
+ vm.runInNewContext(read('ui/shell/status-paint-poll.js'),c);
+ await c.pollStatusBar();assert.deepEqual(calls,['drug']);
+ c.warWorkspaceActive=()=>false;await c.pollStatusBar();
+ assert.deepEqual(calls,['drug','reading','stats','perks','drug']);
+});
