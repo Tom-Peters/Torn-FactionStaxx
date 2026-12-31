@@ -3,7 +3,7 @@ const {retaliationHaptic}=require('./top-bar-presentation.cjs');
 // Advisory page links only. Keep FF, settings and tab history private to the viewer.
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(t,n,ms)=>Number.isSafeInteger(t)&&t>0&&t<=n&&n-t<ms;
-const choices={wins:['On','Off'],strategy:['Balanced','Easy','Respect'],activity:['Online first','Offline first','Any activity'],lead:[10,5,15,30,0],overflow:['Auto','Off'],spread:['On','Off'],hospital:['Off','On']};
+const choices={efficiency:['On','Off'],wins:['On','Off'],strategy:['Balanced','Easy','Respect'],activity:['Online first','Offline first','Any activity'],lead:[10,5,15,30,0],overflow:['Auto','Off'],spread:['On','Off'],hospital:['Off','On']};
 const modes=['war','chain','mug'];
 // Respect is already the member's mean per recorded attempt. Multiplying
 // by the win probability again would penalise unsuccessful attempts twice.
@@ -45,7 +45,13 @@ function rankWar(rows,ff,s,config,blocked){
   const finish=t.hits>=2||t.online&&t.hits>0||s.order==='suppression'?'Hospitalise':
    !t.online&&!t.hits&&config.strategy!=='Respect'&&!['push','chain'].includes(s.order)?'Mug':'Leave';
   const estimate=estimateWar(t,s.summary,s.tips);
-  (t.until?soon:ready).push({...t,recentLoss,ff:f.ff,preference,score,finish,estimate});
+  if(estimate.chance===null){
+   const peers=s.tips?.similar?.(t.id,f.ff,ff);
+   if(peers)Object.assign(estimate,{...peers,viaFF:true});
+  }
+  const total=Number.isFinite(f.total)&&f.total>0?f.total:null;
+  const perEnergy=estimate.respect===null?null:estimate.respect/25;
+  (t.until?soon:ready).push({...t,recentLoss,ff:f.ff,total,perEnergy,preference,score,finish,estimate});
  }
  // In a coordinated pool, a repeat hitter who is neither this member's
  // first choice nor their reserve can be handled by another teammate.
@@ -76,7 +82,12 @@ function rankWar(rows,ff,s,config,blocked){
   else useReserve=rows.some(t=>!t.online&&t.firstChoice===true&&t.overflow===true);
  }
  const winRank=t=>config.wins==='On'&&config.strategy==='Balanced'?(t.estimate.chance??-1):0;
- const compare=(a,b)=>Number(!!b.assigned)-Number(!!a.assigned)||Number(a.recentLoss)-Number(b.recentLoss)||winRank(b)-winRank(a)||b.preference-a.preference||
+ // Respect is already averaged over attempts, including zeroes. Leave
+ // unmeasured players eligible and respect explicit assignments and Easy.
+ const efficiency=t=>config.strategy==='Respect'||config.strategy==='Balanced'&&config.efficiency==='On'?
+  (t.perEnergy===null?0:t.perEnergy===0?-1:t.perEnergy):0;
+ const compare=(a,b)=>Number(!!b.assigned)-Number(!!a.assigned)||Number(a.recentLoss)-Number(b.recentLoss)||
+  efficiency(b)-efficiency(a)||winRank(b)-winRank(a)||b.preference-a.preference||
   Number(priority(b))-Number(priority(a))||(priority(b)&&priority(a)?b.hits-a.hits:0)||
   Number(!!b.allocated)-Number(!!a.allocated)||Number(preferred(b))-Number(preferred(a))||b.score-a.score||a.id-b.id;
  ready.sort(compare);soon.sort((a,b)=>a.until-b.until||compare(a,b));
@@ -137,7 +148,7 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
     if(value?.war!==s.warId||v?.target?.id!==value?.target||v.ready.length<2)return false;
     cursor=v.ready[1].id;return true;
    }
-   if(!['strategy','activity','wins','hospital'].includes(key))return false;
+   if(!['strategy','activity','wins','hospital','efficiency'].includes(key))return false;
    cursor=null;
   }
   if(key==='hide'||key==='restore'){
@@ -156,7 +167,7 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
    if(key==='hospital')hospitalWatch=null;
    const values=choices[key];config={...config,[key]:values[(values.indexOf(config[key])+1)%values.length]};
    if(!s.preview)set(slot(s,'settings'),config);
-   else if(key==='hospital'||key==='wins')set(slot(s,'settings'),{...get(slot(s,'settings')),[key]:config[key]});
+   else if(key==='hospital'||key==='wins'||key==='efficiency')set(slot(s,'settings'),{...get(slot(s,'settings')),[key]:config[key]});
   }
   return true;
  }

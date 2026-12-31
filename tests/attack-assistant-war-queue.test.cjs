@@ -484,3 +484,25 @@ test('Matched release vibration waits for a fresh eligible roster change',async(
  rows[5].until=0;
  await tick();await tick();assert.deepEqual(events,[[85]]);
 });
+test('War energy priority uses measured respect per attempt without multiplying by win chance twice',async()=>{
+ const {rows,read,q,s,f}=await matchedQueue();
+ s.tips=null;
+ const {rankWar}=require('../development/attack-assistant/war-queue.cjs');
+ Object.assign(rows[0],{wins:9,respect:1.25});
+ Object.assign(rows[1],{wins:3,respect:1.5});
+ f.rows.get(3).total=1800000;
+ const rank=()=>rankWar(rows,f.rows,{...s,summary:{attempts:12,measured:12}},read().config,new Set()).ready;
+ assert.equal(rank()[0].id,3);
+ assert.equal(rank()[0].perEnergy,0.06);
+ assert.equal(rank()[0].total,1800000);
+ rows[0].assigned=true;assert.equal(rank()[0].id,2);rows[0].assigned=false;
+ assert(q.update('efficiency'));assert.equal(rank()[0].id,2);
+});
+test('Direct sample beats similar FF and missing estimates never become measured respect',()=>{
+ const {rows,f,s}=fixture(),{rankWar}=require('../development/attack-assistant/war-queue.cjs');
+ const tips={previous:()=>false,lost:()=>false,similar:()=>({chance:57,wins:3,losses:2,players:3})};
+ const pick=()=>rankWar(rows,f.rows,{...s,tips},{strategy:'Balanced'},new Set()).ready.find(t=>t.id===2);
+ assert.equal(pick().estimate.viaFF,true);assert.equal(pick().estimate.chance,57);
+ assert.equal(pick().perEnergy,null);
+ rows[0].wins=3;assert.equal(pick().estimate.chance,80);assert(!pick().estimate.viaFF);
+});

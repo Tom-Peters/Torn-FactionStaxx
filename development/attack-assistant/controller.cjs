@@ -72,7 +72,10 @@ function createAttackController(d){
     view.lineup=view.lineup.map(row=>{
      if(Number.isFinite(row.chance))return row;
      const sample=matchup?.(row.id);
-     if(!sample)return row;
+     if(!sample||sample.wins+sample.losses<3){
+      const peer=row.similar;
+      return peer?{...row,chance:peer.chance,fightsSeen:peer.wins+peer.losses,viaFF:true}:row;
+     }
      const {wins,losses}=sample,total=wins+losses;
      if(!Number.isSafeInteger(total)||total<3)return row;
      return {...row,chance:Math.max(1,Math.min(99,Math.round(100*(wins+1)/(total+2)))),wins,fightsSeen:total};
@@ -248,7 +251,7 @@ function createAttackController(d){
     refresh();return ok;
    }
    if(war&&a.kind==='war-option'){
-    const ok=['strategy','lead','activity','overflow','spread','hospital','wins'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
+    const ok=['strategy','lead','activity','overflow','spread','hospital','wins','efficiency'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
     refresh();return ok;
    }
    if(a.kind==='war-retal'){

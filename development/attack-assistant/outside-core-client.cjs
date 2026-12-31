@@ -249,6 +249,20 @@ function createPersonalResults({io,readPersonalLog,current,refresh}){
     const m=c.samples.get(target);
     return m&&active(m.oldest,90*day)&&m.measured>=3&&m.measured===m.wins+m.losses?m.earned/m.measured:null;
    },
+   // FF is a difficulty indicator, not a probability. Use the verified
+   // viewer's outcomes against comparable players, excluding this target.
+   similar:(target,value,rows)=>{
+    if(!(rows instanceof Map)||!Number.isFinite(value)||value<1)return null;
+    let wins=0,losses=0,players=0;
+    for(const [other,m] of c.samples){
+     const f=rows.get(other);
+     if(other===target||!active(m.oldest,90*day)||!Number.isFinite(f?.ff)||f.ff<1||
+        Math.abs(f.ff-value)>0.25||!fresh(f.at,now,86400000)||!fresh(f.updatedAt,now,28*day)||f.updatedAt>f.at)continue;
+     wins+=m.wins;losses+=m.losses;players++;
+    }
+    const n=wins+losses;
+    return players>=3&&n>=5?{wins,losses,players,chance:Math.max(1,Math.min(99,Math.round(100*(wins+1)/(n+2))))}:null;
+   },
    matchup:target=>{
     const m=c.samples.get(target);
     return m&&active(m.oldest,90*day)?{wins:m.wins,losses:m.losses}:null;
@@ -701,7 +715,8 @@ function createSavedOpponents({results,readContext,request,rankPersonal,queueCac
    return true;
   }).map(r=>{
    const f=latest?.get?.(r.id);
-   return f&&f.ff!==r.value?{...r,value:f.ff,score:r.score+r.value-f.ff}:r;
+   const row=f&&f.ff!==r.value?{...r,value:f.ff,score:r.score+r.value-f.ff}:r;
+   return {...row,total:Number.isFinite(f?.total)&&f.total>0?f.total:null};
   });
   if(warning){
    if(!fresh(warning.at,s.now,7999)||blocked.has(warning.id)||eligible.some(r=>r.id===warning.id))warning=null;
@@ -730,12 +745,17 @@ function createSavedOpponents({results,readContext,request,rankPersonal,queueCac
    r.activity=minutes<1?'<1m':minutes<60?minutes+'m':minutes<1440?Math.floor(minutes/60)+'h':Math.floor(minutes/1440)+'d';
   }
   // An urgent chain temporarily supersedes even pinned and saved order.
-  if(rush){eligible.sort(demote);lastShown=eligible[0]?.id;return eligible.slice(0,size);}
+  const project=list=>list.map((r,i)=>{
+   if(i>=3||r.chance!=null||!tips?.similar)return r;
+   const similar=tips.similar(r.id,r.value,latest);
+   return similar?{...r,similar}:r;
+  });
+  if(rush){eligible.sort(demote);lastShown=eligible[0]?.id;return project(eligible.slice(0,size));}
   const ordered=new Set([prefer,...h.order]);
   const result=[...[...ordered].map(n=>eligible.find(r=>r.id===n)).filter(Boolean),
    ...eligible.filter(r=>!ordered.has(r.id))].sort(demote).slice(0,size);
   lastShown=result[0]?.id;h.order=result.map(r=>r.id);
-  return result;
+  return project(result);
  }
  function openQueued(actor,mode,target,skips,exclude,urgent=false){
   const list=queue(actor,mode,skips,exclude,undefined,urgent),s=context();

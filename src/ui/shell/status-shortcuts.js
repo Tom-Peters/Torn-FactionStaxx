@@ -122,7 +122,10 @@ function fsSyncStatusShortcuts(){
     }
     if(active===null)fsAttackRenewCommand();
     if(fsAttackBarChecking)label='Verifying';
-    else if(active!=null)label='Check settings';
+    else if(active!=null){
+     const prefs=fsAttackRuntimeInstance?.diagnosticSnapshot()?.sources?.preferences;
+     label=!prefs||['loading','not-loaded'].includes(prefs.status)?'Loading targets':prefs.status==='ready'?'Check settings':'Settings unavailable';
+    }
     else if(!fsAttackBarMatches(ctx,fsAttackBarSeen))label='Check access';
     else if(now<fsAttackBarRetryAt)label='Retry '+Math.ceil((fsAttackBarRetryAt-now)/1000)+'s';
     else retry=!!ctx&&!!owner&&!fsSessionWaitUntil()&&!fsTornCooldownUntil();

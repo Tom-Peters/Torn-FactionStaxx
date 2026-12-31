@@ -188,7 +188,13 @@ async function fsAttackResumeNavigationAccess(){
  if(owner&&await owner.whenSettled()!==true)return;
  if(current())void v3Request('me','GET',auth,null,current).then(me=>{
   // Restore only a previously opted-in session. Open Settings owns its own read.
-  if(current()&&fsAttackConfirmPhase(me,id)&&!fsAttackAdvertisedSettings())return fsAttackRuntimeOwner()?.load('preferences');
+  if(!current()||!fsAttackConfirmPhase(me,id)||fsAttackAdvertisedSettings())return;
+  const runtime=fsAttackRuntimeOwner();
+  // A completed preference read can mount the queue immediately. Do not
+  // wait for the next one-second shell pulse or reuse a previous admission.
+  return runtime?.load('preferences').then(loaded=>{
+   if(loaded&&current()&&!fsAttackAdvertisedSettings()&&runtime===fsAttackRuntimeOwner())return runtime.tick();
+  });
  }).catch(()=>{}).finally(()=>fsAttackQueueSettingsRefresh());
 }
 function fsAttackSettingsAuthority(){

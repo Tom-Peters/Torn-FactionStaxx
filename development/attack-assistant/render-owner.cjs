@@ -59,7 +59,20 @@ async function fsAttackPreviewRoster(s,live,passive=false){
  const allowed=()=>live()&&!document.hidden&&validApiKey(PDA_KEY)&&identity?.id===s.actorId&&verified?.war?.warId===s.warId&&
   verified.war.opponentId===s.opponentId&&verified.war.startAt===s.kickoff&&s.opponentId!==faction;
  if(!allowed())return null;
+ // Only the scheduled opponent's public projection travels across pages.
+ // Restore after fresh admission. Never cache an attack decision or lease.
+ const slot='fs-aa-matched-v1',key=PDA_KEY;
+ const tag=b=>fsAttackTabTag(key,[slot,faction,s.actorId,s.auth,s.revision,s.warId,s.opponentId,s.kickoff,b]);
  const prior=fsPrewarRosterValue('roster',s.now,45000);
+ if(!prior&&typeof fsAttackHeaderRoute==='function'&&fsAttackHeaderRoute()){
+  try{
+   const raw=sessionStorage.getItem(slot);
+   const saved=raw&&raw.length<100000?JSON.parse(raw):null,b=saved?.board;
+   if(b&&b.at<=s.now&&s.now-b.at<45000&&b.observed<=s.now&&s.now-b.observed<45000&&
+      saved.proof===await tag(b)&&allowed()&&key===PDA_KEY&&Date.now()<s.kickoff)return b;
+  }catch{}
+  if(!allowed()||key!==PDA_KEY)return null;
+ }
  // Passive preparation may only use background capacity. The shared
  // reader still coalesces a simultaneous request for this same roster.
  const body=prior?null:passive?await fsReadTornUrl('https://api.torn.com/v2/faction/'+s.opponentId+'/members',PDA_KEY,false,null,allowed,'war-preload'):
@@ -76,7 +89,11 @@ async function fsAttackPreviewRoster(s,live,passive=false){
    online:status==='online',activityKnown:['online','idle','offline'].includes(status),
    until:p.status==='hospital'?p.until:0,hits:0,wins:0,losses:0});
  }
- return {version:1,actorId:s.actorId,warId:s.warId,opponentId:s.opponentId,at,observed,rows,total:roster.size};
+ const board={version:1,actorId:s.actorId,warId:s.warId,opponentId:s.opponentId,at,observed,rows,total:roster.size};
+ if(rows.length)void tag(board).then(proof=>{
+  if(allowed()&&PDA_KEY===key&&Date.now()<s.kickoff)sessionStorage.setItem(slot,JSON.stringify({board,proof}));
+ }).catch(()=>{});
+ return board;
 }
 // Read private history after explicit requests or a confirmed fight finish. No raw
 // logs, amounts or personal FF estimates are sent to CoreStaxx.
