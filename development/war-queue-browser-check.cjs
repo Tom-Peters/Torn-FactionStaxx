@@ -41,6 +41,11 @@ async function setup(high=false){
   return {energy:{current:0,maximum:150},cooldowns:{drug:0,medical:0,booster:0}};
  }
  const switching=preview==='preload'||preview==='switch';
+ if(preview==='browse'||preview==='preload'){
+  const opponents=preview==='browse'?[457,457,457,457,456,456,456]:[777,777,777];
+  const rows=opponents.map((target,i)=>({target,fight:100+i,at:now-10000*(i+1),result:target===456?'Lost':'Attacked'}));
+  sessionStorage.setItem('fs-aa-results-v1-'+id,JSON.stringify({actor:id,checked:now,rows}));
+ }
  // Exercise both arrival orders without depending on network timing.
  let rosterReady,statsReady;
  const roster=new Promise(r=>rosterReady=r),stats=new Promise(r=>statsReady=r);
@@ -125,6 +130,8 @@ async function setup(high=false){
   assert.equal(await actions.locator('.fs-aa-pick-name').innerText(),'Matched 457');
   assert.match(await actions.locator('.fs-aa-next').getAttribute('aria-label'),/#457/);
   assert.doesNotMatch(await actions.locator('.fs-aa-next').innerText(),/#457/);
+  assert.equal(await actions.locator('.fs-aa-next').getAttribute('data-difficulty'),'unknown');
+  assert.equal(await actions.locator('.fs-aa-war-count').innerText(),'3');
   for(const style of ['compact','minimal']){
    await page.locator('.fs-header-style-select').selectOption(style);
    for(const width of [320,360,390,480]){
@@ -175,18 +182,36 @@ async function setup(high=false){
    if(phase==='browse'){
     await cycle.filter({hasText:'Open Next'}).waitFor();
     const skip=preview.locator('.fs-aa-skip');
+    const count=preview.locator('.fs-aa-war-count');
+    assert.equal(await count.innerText(),'8');
+    assert.match(await preview.locator('.fs-aa-drop').getAttribute('aria-label'),/8 eligible/);
+    assert.match(await cycle.innerText(),/Open Next · ~83%/);
+    assert.equal(await cycle.getAttribute('data-difficulty'),'easy');
+    assert.equal(await skip.getAttribute('aria-label'),'Skip opponent #457');
+    assert(await skip.locator('svg').isVisible());
+    for(const width of [320,360,390]){
+     await page.setViewportSize({width,height:780});
+     assert(await cycle.locator('.fs-aa-label').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+     assert(await skip.evaluate(el=>el.clientWidth>=32&&el.clientWidth<=38&&el.clientHeight>=40));
+    }
     await skip.evaluate(el=>el.click());
     assert.match(await cycle.innerText(),/Matched 457/);
     await skip.tap();
     await cycle.filter({hasText:'Matched 456'}).waitFor();
+    assert.equal(await count.innerText(),'7');
+    assert.match(await cycle.innerText(),/~20%/);
+    assert.equal(await cycle.getAttribute('data-difficulty'),'hard');
     assert.equal(await skip.innerText(),'Undo');
     await skip.tap();
     await cycle.filter({hasText:'Matched 457'}).waitFor();
+    assert.equal(await count.innerText(),'8');
+    assert(await skip.locator('svg').isVisible());
     await skip.tap();
     await cycle.filter({hasText:'Matched 456'}).waitFor();
     assert.equal(await preview.locator('.fs-aa-eligible').innerText(),'7 eligible');
     await preview.locator('.fs-aa-drop').tap();
     const forward=preview.locator('.fs-aa-page-forward'),back=preview.locator('.fs-aa-page-back');
+    assert.equal(await preview.locator('.fs-aa-lineup-row:visible').first().getAttribute('data-difficulty'),'hard');
     const players=preview.locator('.fs-aa-lineup-row:visible .fs-aa-person');
     const seen=[];
     for(const range of ['1–3 of 7','4–6 of 7','7–7 of 7']){
@@ -213,6 +238,12 @@ async function setup(high=false){
     const bar=page.locator('.fs-aa-bar:visible');
     await bar.locator('.fs-aa-next').filter({hasText:'Open Next'}).waitFor();
     await bar.locator('.fs-aa-drop').tap();
+    assert(await bar.locator('.fs-aa-war-count').isHidden());
+    if(phase==='preload'){
+     assert.match(await bar.locator('.fs-aa-next').innerText(),/~80%/);
+     assert.equal(await bar.locator('.fs-aa-next').getAttribute('data-difficulty'),'even');
+     assert.match(await bar.locator('.fs-aa-chance').first().innerText(),/Win ~80%/);
+    }
     await bar.locator('.fs-aa-mode[aria-label=war]').tap();
     if(phase==='switch'){
      await cycle.filter({hasText:/FF in [0-9]+s/}).waitFor();
@@ -233,6 +264,7 @@ async function setup(high=false){
    }else if(phase==='wrong'){
     await cycle.filter({hasText:'Wrong FFS key'}).waitFor();
     assert(await cycle.isDisabled());
+    assert(await preview.locator('.fs-aa-war-count').isHidden());
     assert(!await page.evaluate(()=>calls.includes('get-stats')));
    }else{
     await cycle.filter({hasText:'Open Next'}).waitFor();
@@ -308,6 +340,9 @@ async function setup(high=false){
   assert.equal(await lineup.locator('button:visible,a:visible').count(),0);
   assert.deepEqual(await bar.locator('.fs-aa-metric strong').allTextContents(),['3W / 0L','6.00','0.080','1']);
   assert.match(await lineup.first().innerText(),/Win ~80%/);
+  assert.equal(await next.getAttribute('data-difficulty'),'even');
+  assert.equal(await bar.locator('.fs-aa-war-count').innerText(),'4');
+  assert.match(await drop.getAttribute('aria-label'),/4 eligible.*HOLD/);
   assert.equal(await next.getAttribute('data-strong-win'),'false');
   assert.equal(await lineup.first().getAttribute('data-strong-win'),'false');
   await bar.locator('.fs-aa-page-forward').tap();

@@ -521,3 +521,12 @@ Refs #99 and #156. Same update URL and backend. Rollback uses the v0.8.87 tree a
 - Coverage includes automatic entry, change of target or account, manual display overrides, return to Gym, active and missing chain data, names, warning visibility and layout at phone widths. The command row fixture now checks the existing 42 px control height.
 
 Refs #99 and #156. No backend, update URL or storage format change. Rollback uses the v0.8.88 tree at ada4248c9ff0763abf705a85d12322e0950f3664 through the existing release process.
+
+## v0.8.90 — Win estimates and War count
+
+- Matched War keeps name and FF together and shows the personal estimate beside Open Next. Chain and Mug can use existing ranked results or personal matchup history without another API call. Three results against the same player are required. Estimates do not change eligibility, queue order, reservations or navigation.
+- Buttons and queue rows use green above 80%, amber from 50% through 80%, and red below 50%. Unknown stays neutral. Percentages remain readable without colour.
+- The War selector shows the current eligible count and keeps its advisory in the accessible label. It hides the count while the roster is unavailable or stale and in other modes. Skip uses an arrow with a labelled tap target and retains five-second Undo.
+- Offline tests cover colour boundaries, personal estimates, narrow screens, counts across Skip and Undo, incorrect FF credentials and mode changes. Physical PDA acceptance remains unverified.
+
+Refs #99 and #156. Same backend and installer path. Rollback uses the v0.8.89 tree at 8f7c72649a8851f111f6502f25e91df11d27a7ce via the standard release process.
