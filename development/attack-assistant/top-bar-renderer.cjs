@@ -23,6 +23,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const drop=button(group,'fs-aa-drop','Attack modes and settings');icon(drop,'down');drop.setAttribute('aria-expanded','false');const dropMode=commandStrip===true?node('span','fs-aa-current-mode',drop):null;
  const warCount=dropMode?node('span','fs-aa-war-count',drop):null;
  if(warCount)warCount.hidden=true;
+ const warClock=dropMode?node('span','fs-aa-war-clock',drop):null;
+ if(warClock)warClock.hidden=true;
  const warLine=node('div','fs-aa-war-line',commandStrip?menu:root);warLine.hidden=true;
  const usage=node('span','fs-aa-usage',warLine);
  usage.hidden=true;
@@ -53,7 +55,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   });
   const forecast=node('div','fs-aa-forecast',row);
   const chance=node('span','fs-aa-chance',forecast),respect=node('span','fs-aa-return',forecast);
-  return {row,rank,person,status,ff,note,visit,forecast,chance,respect};
+  const stats=node('span','fs-aa-stats',forecast);
+  return {row,rank,person,status,ff,note,visit,forecast,chance,respect,stats};
  });
  const pager=node('div','fs-aa-pager',lineup);pager.hidden=true;
  const back=button(pager,'fs-aa-page-back','Previous War opponents');
@@ -66,6 +69,12 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   firstRow+=step*places.length;
   fillLineup(current.view);
  });
+ function battleStats(value){
+  if(!Number.isFinite(value)||value<=0)return '';
+  for(const [n,unit] of [[1e12,'T'],[1e9,'B'],[1e6,'M'],[1e3,'K']])
+   if(value>=n)return 'Est. stats '+Number((value/n).toPrecision(3))+unit;
+  return 'Est. stats '+Math.round(value);
+ }
  function probability(t,war){
   const pct=war?t?.estimate?.chance:t?.fightsSeen>=3?t.chance:null;
   return Number.isSafeInteger(pct)&&pct>0&&pct<100?pct:null;
@@ -100,10 +109,13 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    const e=war&&t?.estimate;
    const pct=probability(t,war);
    difficulty(row,pct);
-   forecast.hidden=!e&&pct===null;
+   place.stats.textContent=battleStats(t?.total);
+   place.stats.hidden=!place.stats.textContent;
+   forecast.hidden=!e&&pct===null&&place.stats.hidden;
    chance.textContent=pct===null?(e?'Win · need 3 results':''):
-    'Win ~'+pct+'% · '+(e?e.wins+'W '+e.losses+'L'+(e.past?' · 90d':''):t.fightsSeen+' results');
-   respect.textContent=!e?'':e.respect===null?'R/attack —':'~'+e.respect.toFixed(2)+' R/attack';
+    'Win ~'+pct+'% · '+(e?.viaFF||t?.viaFF?'similar FF · '+(e?e.wins+e.losses:t.fightsSeen)+' results':
+     e?e.wins+'W '+e.losses+'L'+(e.past?' · 90d':''):t.fightsSeen+' results');
+   respect.textContent=!e?'':e.respect===null?'R/attack —':'~'+e.respect.toFixed(2)+' R/attack · '+(e.respect/25).toFixed(3)+' R/E';
    row.hidden=!t;
    if(!t){for(const cell of [person,status,ff,note])cell.textContent='';continue;}
    const starred=v.stars?.includes(t.id);
@@ -116,7 +128,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
  }
  const warOptions=node('div','fs-aa-menu-heading fs-aa-war-options',menu);warOptions.hidden=true;
- const options=new Map(['strategy','activity','wins','hospital','lead','overflow','spread'].map(k=>[k,button(warOptions,'fs-aa-menu-action',k)]));
+ const options=new Map(['strategy','activity','wins','efficiency','hospital','lead','overflow','spread'].map(k=>[k,button(warOptions,'fs-aa-menu-action',k)]));
  const summary=node('div','fs-aa-menu-note fs-aa-war-summary',warOptions);
  const dashboard=node('div','fs-aa-lineup-head',summary);
  node('span','',dashboard).textContent='My war';
@@ -650,7 +662,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    validNext&&!view.openStatus?probability(outsidePick,false):null;
   difficulty(next,pct);
   if(outsidePick&&pct!==null){
-   meta.textContent='FF '+outsidePick.value.toFixed(2)+' · ~'+pct+'%';
+   meta.textContent='FF '+outsidePick.value.toFixed(2)+' · '+(outsidePick.viaFF?'≈':'~')+pct+'%';
   }
   root.setAttribute('data-war',w?.preview?'preview':w?'active':'none');
   if(commandStrip)renderStars(view,actorId);
@@ -685,7 +697,10 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    const known=inWar&&!w.previous&&(!!w.ffRange||w.total===0);
    warCount.hidden=!known;
    warCount.textContent=known?String(w.ready.length):'';
-   if(inWar)drop.setAttribute('aria-label',['War options',known?eligible.textContent:'',warningText||w.warning].filter(Boolean).join(', '));
+   const remaining=known&&w.soon?.length&&w.seconds>0?w.seconds:0;
+   warClock.hidden=!remaining;
+   warClock.textContent=remaining?hospitalTime(remaining):'';
+   if(inWar)drop.setAttribute('aria-label',['War options',known?w.ready.length+' eligible':'',remaining?'Next hospital release '+warClock.textContent:'',warningText||w.warning].filter(Boolean).join(', '));
   }
   if(conflict.textContent!==warningText)conflict.textContent=warningText;
   detail.hidden=!!(w?.contested||risk)||!detail.textContent;
@@ -703,6 +718,10 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    wins.disabled=w.config.strategy!=='Balanced';
    wins.textContent=wins.disabled?'Win priority · Balanced only':'Win priority · '+w.config.wins;
    wins.setAttribute('aria-pressed',String(!wins.disabled&&w.config.wins==='On'));
+   const efficiency=options.get('efficiency');
+   efficiency.disabled=w.config.strategy!=='Balanced';
+   efficiency.textContent='Respect / E · '+(efficiency.disabled?w.config.strategy==='Respect'?'On':'Off':w.config.efficiency);
+   efficiency.setAttribute('aria-pressed',String(efficiency.disabled?w.config.strategy==='Respect':w.config.efficiency==='On'));
    options.get('hospital').textContent='Release vibration · '+w.config.hospital;
    options.get('hospital').setAttribute('aria-pressed',String(w.config.hospital==='On'));
    options.get('strategy').textContent=w.config.strategy;
@@ -770,8 +789,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
     ' · '+(w.ffRange||w.reason)+(w.retry?' · More FF in '+w.retry+'s':'')+' · Before kickoff. Open a page and decide whether to fight in Torn.';
   }
   if(inWar&&pct!==null){
-   if(w.preview&&w.canVisit)label.textContent='Open Next · ~'+pct+'%';
-   else meta.textContent='FF '+t.ff.toFixed(2)+' · Win ~'+pct+'%';
+   if(w.preview&&w.canVisit)label.textContent='Open Next · '+(t.estimate.viaFF?'FF ':'')+'~'+pct+'%';
+   else meta.textContent='FF '+t.ff.toFixed(2)+' · '+(t.estimate.viaFF?'≈':'Win ~')+pct+'%';
    nextIcon.hidden=true;
   }
   if(w?.prepared){
@@ -793,9 +812,19 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    node('span','fs-aa-pick-name',meta).textContent=t.name?.trim()||'#'+t.id;
    node('span','fs-aa-pick-stat',meta).textContent=' · '+metric;
   }
+  // Only a positively observed active fight collapses actions. Keep the
+  // backup, chain clock and orders. Do not collapse on Start Fight or error.
+  const fighting=commandStrip&&(w?.active===true||view.state==='fighting');
+  root.dataset.fighting=String(fighting);
+  if(fighting){
+   if(opened)close(false);
+   for(const b of [skipNow,save,targets,retaliation])if(b)b.hidden=true;
+   next.disabled=true;
+   drop.disabled=true;
+  }
   const reason=view.lookup||findNext?null:view.reason;
-  const accessible=[...new Set([view.openStatus,pct!==null?'Estimated win '+pct+'%':null,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
-  next.setAttribute('aria-label',w?.mode==='war'?[label.textContent,identity.textContent,meta.textContent,w.preview&&pct!==null?'Estimated win '+pct+'%':null,eligible.textContent,w.warning,warningText,preview.textContent].filter(Boolean).join(', '):accessible);
+  const accessible=[...new Set([view.openStatus,battleStats(outsidePick?.total),outsidePick?.viaFF?'Similar FF results':null,pct!==null?'Estimated win '+pct+'%':null,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
+  next.setAttribute('aria-label',w?.mode==='war'?[label.textContent,identity.textContent,meta.textContent,battleStats(t?.total),t?.estimate?.viaFF?'Similar FF results':null,w.preview&&pct!==null?'Estimated win '+pct+'%':null,eligible.textContent,w.warning,warningText,preview.textContent].filter(Boolean).join(', '):accessible);
   // PDA can keep a native tooltip visible after the button has changed.
   if(commandStrip&&(w||info||view.recheckId||findNext||view.openBusy))next.removeAttribute?.('title');
   else next.title=w?.preview?warHelp.textContent:accessible;

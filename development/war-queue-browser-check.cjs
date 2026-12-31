@@ -15,7 +15,7 @@ async function setup(high=false){
  war:{phase:'war',mode:'war',warId:42,opponentId:987,startAt:now-120000,observed:now},attackAssistantPilot:grant};
  if(preview){
   member.war={phase:'preparation',mode:'preparing',warId:42,opponentId:987,
-   startAt:now+(preview==='stacking'?3600000:259200000),observed:now-290000};
+   startAt:Number(sessionStorage.fixtureNow||now)+(preview==='stacking'?3600000:259200000),observed:now-290000};
   window.GM_getValue=(k,d)=>k==='factionstaxx-ffscouter-key-v1:'+id?'zzzzzzzzzzzzzzzz':d;
  }
  const res=data=>({status:200,responseText:JSON.stringify(data)});
@@ -65,7 +65,7 @@ async function setup(high=false){
   if(path==='me')return res(member);
   if(path==='check-key')return res({registered:true});
   if(path==='get-stats'){window.batch=u.searchParams.get('targets').split(',').map(Number);statsReady();}
-  if(path==='get-stats')return res(u.searchParams.get('targets').split(',').map(n=>({player_id:+n,fair_fight:preview&&+n===460?4:high?2.25:1.4,last_updated:Date.now()-1500})));
+  if(path==='get-stats')return res(u.searchParams.get('targets').split(',').map(n=>({player_id:+n,bs_estimate:12300000,fair_fight:preview&&+n===460?4:high?2.25:1.4,last_updated:Date.now()-1500})));
   if(path==='attack-preferences'&&preview==='roster'){
    localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(26).fill(Date.now()-55000)));
   }
@@ -118,6 +118,7 @@ async function setup(high=false){
   await page.evaluate(()=>{
    document.querySelector('#attack-root').innerHTML='<div style="margin-top:320px"><span>YOU DO NOT HAVE ENOUGH ENERGY</span></div>';
   });
+  await page.evaluate(()=>{sessionStorage.fixtureNow=Date.now();});
   const savedStyle=JSON.stringify({mode:'full',sticky:false,chainWarning:25});
   await page.evaluate(style=>localStorage.setItem('fs-header-display-v1:123',style),savedStyle);
   await page.evaluate(setup,'preparing');await page.addScriptTag({content:installer});
@@ -152,6 +153,28 @@ async function setup(high=false){
   await actions.locator('.fs-aa-next').tap();
   await page.waitForURL('**/loader.php?sid=attack&user2ID=457',{timeout:1800});
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('fixture-lease')),null);
+  // Same tab, player and scheduled match. A new admission is mandatory.
+  const checkDestination=async cached=>{
+   await page.evaluate(()=>{document.querySelector('#attack-root').innerHTML='<button class="torn-btn" style="margin-top:320px">Start Fight</button>';});
+   await page.evaluate(setup,'preparing');
+   await page.addScriptTag({content:installer});
+   await actions.locator('.fs-aa-next').filter({hasText:'Matched 456'}).waitFor();
+   const requests=await page.evaluate(()=>calls);
+   assert(requests.includes('attack-preferences')&&requests.includes('me'));
+   assert.equal(requests.filter(x=>x==='/v2/faction/987/members').length,cached?0:1);
+   assert.equal(await actions.locator('.fs-aa-skip').isVisible(),true);
+   assert.equal(await actions.locator('.fs-aa-drop').isEnabled(),true);
+   assert.equal(await page.evaluate(()=>sessionStorage.getItem('fixture-lease')),null);
+  };
+  await checkDestination(true);
+  await page.evaluate(()=>{
+   const key='fs-aa-matched-v1',record=JSON.parse(sessionStorage.getItem(key));
+   record.board.rows[0].id=123456;sessionStorage.setItem(key,JSON.stringify(record));
+  });
+  await page.reload();await checkDestination(false);
+  await page.evaluate(()=>{sessionStorage.fixtureNow=Date.now()+30000;});
+  await page.reload();await checkDestination(false);
+  console.log('PASS fast matched roster reuse, tamper rejection and changed kickoff');
   await page.goto('https://www.torn.com/gym.php');
   await page.evaluate(setup,'preparing');await page.addScriptTag({content:installer});
   await page.waitForFunction(()=>document.querySelector('#factionstaxx-status-host')?.dataset.headerDisplay==='full');
@@ -183,6 +206,8 @@ async function setup(high=false){
     await cycle.filter({hasText:'Open Next'}).waitFor();
     const skip=preview.locator('.fs-aa-skip');
     const count=preview.locator('.fs-aa-war-count');
+    assert.match(await preview.locator('.fs-aa-war-clock').innerText(),/^[12]:[0-5][0-9]$/);
+    assert.match(await cycle.getAttribute('aria-label'),/Est. stats 12.3M/);
     assert.equal(await count.innerText(),'8');
     assert.match(await preview.locator('.fs-aa-drop').getAttribute('aria-label'),/8 eligible/);
     assert.match(await cycle.innerText(),/Open Next · ~83%/);
@@ -210,6 +235,7 @@ async function setup(high=false){
     await cycle.filter({hasText:'Matched 456'}).waitFor();
     assert.equal(await preview.locator('.fs-aa-eligible').innerText(),'7 eligible');
     await preview.locator('.fs-aa-drop').tap();
+    assert.equal(await preview.locator('.fs-aa-stats').first().innerText(),'Est. stats 12.3M');
     const forward=preview.locator('.fs-aa-page-forward'),back=preview.locator('.fs-aa-page-back');
     assert.equal(await preview.locator('.fs-aa-lineup-row:visible').first().getAttribute('data-difficulty'),'hard');
     const players=preview.locator('.fs-aa-lineup-row:visible .fs-aa-person');
@@ -348,7 +374,11 @@ async function setup(high=false){
   await bar.locator('.fs-aa-page-forward').tap();
   assert.deepEqual(await lineup.locator('.fs-aa-person').allTextContents(),['Member 460 #460']);
   await bar.locator('.fs-aa-page-back').tap();
-  assert.match(await lineup.first().innerText(),/~2.00 R\/attack/);
+  assert.match(await lineup.first().innerText(),/~2.00 R\/attack · 0.080 R\/E/);
+  const efficiency=bar.locator('button[aria-label^="efficiency"]');
+  assert.equal(await efficiency.getAttribute('aria-pressed'),'true');
+  await efficiency.tap();await efficiency.filter({hasText:'Off'}).waitFor();
+  await efficiency.tap();await efficiency.filter({hasText:'On'}).waitFor();
   assert.match(await lineup.nth(1).innerText(),/need 3 results/);
   for(const width of [320,360,390]){
    await page.setViewportSize({width,height:780});
@@ -409,11 +439,15 @@ async function setup(high=false){
   assert.equal(await header.getAttribute('data-header-display'),'minimal');
   assert(await next.isDisabled());assert(await retal.isHidden());
   await next.filter({hasText:'Next #456'}).waitFor();
+  assert(await drop.isDisabled());
+  assert.equal(await bar.locator('.fs-aa-skip:visible,.fs-aa-targets:visible,.fs-aa-save:visible').count(),0);
   assert.equal(await page.evaluate(()=>calls.includes('war-pick')),false);
   assert.match(await bar.locator('.fs-aa-war-detail').innerText(),/Hospitalise/);
   await page.evaluate(()=>{localStorage.removeItem('staxx-torn-api-budget-v1');document.querySelector('#attack-root').innerHTML='<div>The fight is over. <a href="/loader.php?sid=attackLog&ID=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">View Log</a></div>';});
   await next.filter({hasText:'Offline'}).waitFor();
   await page.waitForFunction(()=>calls.includes('war-finish'));
+  assert(await drop.isEnabled());
+  assert(await bar.locator('.fs-aa-skip').isVisible());
   assert(await next.isEnabled());
   await page.waitForFunction(()=>JSON.parse(sessionStorage.getItem('fs-aa-results-v1-123'))?.rows[0]?.target===457);
   assert.equal(await page.evaluate(()=>calls.filter(x=>x==='history-read').length),1);

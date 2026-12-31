@@ -578,3 +578,16 @@ test('A late official result after a matched fight gets one bounded retry and pr
  assert.deepEqual(r.policy(11,s.now).matchup(31),{wins:1,losses:1});
  s.now+=20000;await r.tick();assert.equal(reads,2);
 });
+test('FF fallback needs five recent outcomes across three comparable players and excludes the selected opponent',()=>{
+ const {make,data,s}=personal(),r=make();
+ const ids=[31,31,32,32,33,40,41];
+ r.accept(data(...ids.map((target,i)=>fight(200+i,target,i===0?'Lost':'Attacked'))));
+ const rows=new Map(ids.map(id=>[id,{ff:id===41?2.3:1.6,at:now,updatedAt:now}]));
+ const estimate=()=>r.policy(11,s.now).similar(40,1.5,rows);
+ assert.deepEqual(estimate(),{wins:4,losses:1,players:3,chance:71});
+ rows.get(33).at=now-86400001;assert.equal(estimate(),null);
+ rows.get(33).at=now;rows.get(33).updatedAt=now-29*86400000;assert.equal(estimate(),null);
+ rows.get(33).updatedAt=now;rows.get(33).ff=1.76;assert.equal(estimate(),null);
+ rows.get(33).ff=1.75;assert.equal(estimate().chance,71);
+ assert.equal(r.policy(12,now).similar(40,1.5,rows),null);
+});

@@ -530,3 +530,12 @@ Refs #99 and #156. No backend, update URL or storage format change. Rollback use
 - Offline tests cover colour boundaries, personal estimates, narrow screens, counts across Skip and Undo, incorrect FF credentials and mode changes. Physical PDA acceptance remains unverified.
 
 Refs #99 and #156. Same backend and installer path. Rollback uses the v0.8.89 tree at 8f7c72649a8851f111f6502f25e91df11d27a7ce via the standard release process.
+
+## v0.8.91 — Faster Open Next and combat controls
+
+- Start the queue when verified access and preferences finish loading. On an attack page before kickoff, the same tab can reuse the scheduled opponent's public roster for up to 45 seconds. Its signature binds it to the viewer, faction, credentials, session, preference revision, match, opponent and start time. No authorization or reservation is restored from the roster. Live War still uses its current board.
+- If direct results are insufficient, use the viewer's results against other players within 0.25 FF with fresh FFScouter data. Require five decided fights across at least three other players within 90 days. Show estimated battle stats in queue details when available.
+- Balanced War ranking defaults to Respect / E using measured average respect per attempt divided by 25. Assignments and recent losses retain priority. Easy remains available. The War selector includes the upcoming hospital countdown. During a fight the bar hides secondary actions and keeps the backup visible. All navigation and fights remain manual.
+- Offline browser coverage includes repeated navigation, roster validation, mode changes, estimates, ranking controls, countdowns and combat transitions. Physical PDA acceptance is unverified.
+
+Refs #99 and #156. Same backend and installer URL. Rollback uses the v0.8.90 tree at 07759e505e5b388961c37751fde132eb01b9a156 via the standard release process.
