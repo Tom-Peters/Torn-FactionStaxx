@@ -16,6 +16,9 @@ function staxxObserveTorn(code,status){
 }
 function fsTornBudgetLimit(mode,priority=false){
  if(priority==='identity'||priority==='war-critical'&&mode==='war')return 30;
+ // Foreground War ownership may use the routine allowance. Leave one
+ // manual lookup plus eight sign-ins before kickoff, four critical slots live.
+ if(priority==='war-viewer')return mode==='war'?26:21;
  if(priority)return 26; // Preserve four of the existing 30 slots for verification and transport fallback.
  return mode==='war'?10:mode==='stacking'?12:mode==='preparing'?15:20;
 }

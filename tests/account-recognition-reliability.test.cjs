@@ -173,3 +173,34 @@ test('PDA routine reads leave one personal slot for Find without spending the ei
  reset();c.verified.id=123;c.fsAttackAccountSnapshot=()=>({available:true,actorId:123,featureConsent:false,attackDeveloperOptIn:false});
  read('bars');
 });
+
+test('focused PDA War viewer leaves the manual, identity and active War reserves intact',async()=>{
+ const vm=require('node:vm'),values=new Map(),now=Date.now();
+ const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
+ const key='staxx-torn-api-budget-v1',reset=n=>values.set(key,JSON.stringify(Array(n).fill(now-40000)));
+ const count=()=>JSON.parse(values.get(key)).length;
+ const c={Date:{now:()=>now},localStorage:storage,sessionStorage:storage,verified:{war:{}},
+  hasPdaKey:true,PDA_KEY:'pda',warMode:()=> 'preparing',fsAttackReadFFState:()=>({key:'separate'}),
+  fsTornPending:new Map(),fsTornResponseCache:new Map(),fsTornGuard:()=>{},fsFetchTornUrl:async()=>({profile:{id:123}})};
+ vm.runInNewContext(section('const staxxTornSlots=','// END MODULAR CORE TORN REQUEST GOVERNOR')+
+  section('function fsTornResponseTTL(','async function fsFetchTornUrl('),c);
+ const url='https://api.torn.com/v2/user/basic?timestamp=1800000000';
+ const check=(purpose='ff-war-viewer',token='separate',route=url)=>c.fsReadTornUrl(route,token,true,null,()=>true,purpose);
+ const denied=e=>e.cooldownActive===false&&e.retryDelayMs===20000&&e.dispatched===false;
+ for(const [mode,limit] of [['preparing',21],['stacking',21],['war',26]]){
+  c.warMode=()=>mode;
+  reset(limit-1);
+  await assert.rejects(check('ff-preview'),denied);
+  await assert.rejects(check('ff-war-viewer','other'),/scope changed/);
+  await assert.rejects(check('ff-war-viewer','separate',url.replace('basic','bars')),/scope changed/);
+  assert.equal(count(),limit-1);
+  await check();assert.equal(count(),limit);
+  await assert.rejects(check(),denied);
+  if(mode!=='war')await check('ff-owner');
+  for(let i=count();i<30;i++)c.staxxReserveTornNow(mode==='war'?'war-critical':'identity');
+  assert.equal(count(),30);
+  assert.throws(()=>c.staxxReserveTornNow('identity'));
+ }
+ reset(20);c.warMode=()=> 'normal';await assert.rejects(check(),denied);
+ reset(16);c.warMode=()=> 'preparing';c.hasPdaKey=false;await assert.rejects(check(),denied);
+});

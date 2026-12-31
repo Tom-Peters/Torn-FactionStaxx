@@ -22,6 +22,12 @@ async function setup(high=false){
  function torn(u){
   if(preview&&u.pathname.endsWith('/members')){
    calls.push(u.pathname);
+   // Reproduce the busy Gym page after a successful roster read. The
+   // separate key needs a fresh owner check before requesting estimates.
+   if(['preparing','stacking','busy'].includes(preview)){
+    const busy=preview==='busy';
+    localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(busy?22:16).fill(Date.now()-(busy?55000:1000))));
+   }
    if(u.pathname!=='/v2/faction/987/members')return {};
    return {members:[456,457,458,459,460,461].map(n=>({id:n,name:'Matched '+n,
     status:{state:n===458?'Traveling':n===459?'Hospital':'Okay',until:n===459?Math.floor(Date.now()/1000)+120:0},
@@ -44,6 +50,9 @@ async function setup(high=false){
   if(path==='me')return res(member);
   if(path==='check-key')return res({registered:true});
   if(path==='get-stats')return res(u.searchParams.get('targets').split(',').map(n=>({player_id:+n,fair_fight:preview&&+n===460?4:high?2.25:1.4,last_updated:Date.now()-1500})));
+  if(path==='attack-preferences'&&preview==='roster'){
+   localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(26).fill(Date.now()-55000)));
+  }
   if(path==='attack-preferences')return res({actorId:id,version:1,revision,values:{enabled:true,showTopBar:true,preferredMode:preferred,
    ...(high?{'modes.war.minFF':2,'modes.war.maxFF':2.5,'modes.chain.minFF':2,'modes.chain.maxFF':2.5,'modes.mug.minFF':2,'modes.mug.maxFF':2.5}:{})}});
   return {status:503,responseText:'{}'};
@@ -87,11 +96,22 @@ async function setup(high=false){
  try{
   await page.goto('https://www.torn.com/index.php');
   const load=async()=>{await page.evaluate(setup);await page.addScriptTag({content:installer});};
-  for(const phase of ['preparing','stacking','wrong','switch']){
+  await page.goto('https://www.torn.com/gym.php');
+  for(const phase of ['preparing','stacking','busy','roster','wrong','switch']){
    await page.evaluate(setup,phase);
    await page.addScriptTag({content:installer});
    const preview=page.locator('.fs-aa-bar[data-war=preview]:visible'),cycle=preview.locator('.fs-aa-next');
-   if(phase==='switch'){
+   if(phase==='busy'||phase==='roster'){
+    const pattern=phase==='busy'?/Retry in [1-5]s/:/Roster in [1-5]s/;
+    await cycle.filter({hasText:pattern}).waitFor();
+    assert(await cycle.isDisabled());
+    assert(!await page.evaluate(()=>calls.includes('own FF')||calls.includes('get-stats')));
+    const before=await cycle.innerText();
+    await page.waitForFunction(t=>document.querySelector('.fs-aa-next')?.innerText!==t,before);
+    await cycle.filter({hasText:'Next preview'}).waitFor({timeout:8500});
+    assert.match(await cycle.innerText(),/#457.*FF 1.40/);
+    for(const key of ['own FF','get-stats'])assert.equal(await page.evaluate(k=>calls.filter(x=>x===k).length,key),1);
+   }else if(phase==='switch'){
     const bar=page.locator('.fs-aa-bar:visible');
     await bar.locator('.fs-aa-next').filter({hasText:'Open Next'}).waitFor();
     await bar.locator('.fs-aa-drop').tap();
@@ -132,12 +152,13 @@ async function setup(high=false){
    const rosters=await page.evaluate(()=>calls.filter(x=>x?.startsWith('/v2/faction/')));
    assert(rosters.length>0&&rosters.length<=(phase==='switch'?2:1)&&rosters.every(path=>path==='/v2/faction/987/members'));
    assert.deepEqual(await page.evaluate(()=>calls.filter(x=>['war-board','war-pick','war-finish','claim'].includes(x))),[]);
-   assert.equal(page.url(),'https://www.torn.com/index.php');
+   assert.equal(page.url(),'https://www.torn.com/gym.php');
    assert.deepEqual(errors,[]);
    console.log('PASS matched preview',phase);
    await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
    await page.reload();
   }
+  await page.goto('https://www.torn.com/index.php');
   await load();
   const bar=page.locator('.fs-aa-bar:visible'),next=bar.locator('.fs-aa-next'),drop=bar.locator('.fs-aa-drop');
   await next.filter({hasText:'Online'}).waitFor();

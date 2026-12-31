@@ -316,3 +316,33 @@ test('late preview cannot cross a change of opponent or become live evidence',as
   assert(!read()?.target);assert(!q.open(1,2,[],21));assert.deepEqual(calls,[]);
  }
 });
+
+test('War retries separate FF ownership at the budget deadline across a board refresh',async()=>{
+ const {s,f,io,rows}=fixture();
+ let tries=0,boards=0,offers=0;
+ const q=createWarQueue({current:()=>s,io,page:()=>({ordinary:true}),readFF:()=>f,prepare:()=>true,
+  verify:async(live,notice,warViewer)=>{
+   assert(live());assert.equal(warViewer,true);
+   if(++tries===1){notice('API budget',s.now+17000);return false;}
+   return s.now;
+  },request:async()=>{boards++;return {version:1,actorId:1,warId:21,opponentId:91,at:s.now,observed:s.now,rows};},
+  refresh:()=>{},offer:async()=>{offers++;}});
+ await q.tick();assert.equal(q.view(1).reason,'Retry in 17s');
+ s.now+=15000;await q.tick();assert.equal(boards,2);assert.equal(q.view(1).reason,'Retry in 2s');
+ s.now+=1999;await q.tick();assert.equal(tries,1);assert.equal(offers,0);assert(!q.view(1).target);
+ s.now++;await q.tick();assert.equal(tries,2);assert.equal(offers,1);assert.equal(q.view(1).target.id,2);
+});
+
+test('preview roster cooldown stays distinct from local budget and resets on opponent change',async()=>{
+ const {s,io,q,read,rows,calls}=fixture();
+ Object.assign(s,{preview:true,kickoff:s.now+180000});
+ let reads=0;
+ io.preview=async()=>{
+  if(++reads===1)throw Object.assign(Error('Torn limit'),{cooldownActive:true,retryDelayMs:90000});
+  return {version:1,actorId:1,warId:21,opponentId:s.opponentId,at:s.now,observed:s.now,rows};
+ };
+ await q.tick();assert.equal(read().reason,'Torn limit 90s');
+ s.now+=31000;await q.tick();assert.equal(read().reason,'Torn limit 59s');assert.equal(reads,1);
+ s.opponentId=92;assert.equal(read().reason,'Checking roster');
+ assert(!read().target);assert.deepEqual(calls,[]);
+});

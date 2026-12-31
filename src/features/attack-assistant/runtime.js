@@ -4747,6 +4747,11 @@ function rankWar(rows,ff,s,config,blocked){
  return {ready,soon};
 }
 function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,openPage,page,refresh,readSkips=()=>[]}){
+ let viewerWait=null,rosterWait=null;
+ function waiting(wait,now){
+  if(!wait||wait.until<=now)return '';
+  return wait.label+' '+Math.ceil((wait.until-now)/1000)+'s';
+ }
  let cursor=null,lastChecked=null,hospitalWatch=null,shown=null,changed=null;
  let muted=new Set(),owner=null,board=null,nextRead=0,op=null,config={},mode,trail=[],proof=null,ffDue=0,error='',lastOpen=0;
  const get=(key,tab=false)=>{try{return io.read(key,tab);}catch{return null;}};
@@ -4757,7 +4762,7 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
   if(!s||!id(s.warId)||!id(s.opponentId)||!fresh(s.warAt,s.now,s.preview?360000:600000)||
      s.preview&&(!Number.isSafeInteger(s.kickoff)||s.kickoff<=s.now))return null;
   if(!owner||['actorId','warId','opponentId','auth','epoch','revision','preview','kickoff','pageToken'].some(k=>owner[k]!==s[k])){
-   owner={...s};cursor=shown=changed=lastChecked=hospitalWatch=null;nextRead=ffDue=lastOpen=0;board=op=proof=null;error='';
+   owner={...s};viewerWait=rosterWait=null;cursor=shown=changed=lastChecked=hospitalWatch=null;nextRead=ffDue=lastOpen=0;board=op=proof=null;error='';
    const local=get(slot(s,'settings'))||{},saved=get(slot(s,'mode')),last=get(slot(s,'trail'),true);
    const hidden=get(slot(s,'hidden'));
    muted=new Set(hidden?.war===s.warId&&Array.isArray(hidden.ids)?hidden.ids.filter(id).slice(0,250):[]);
@@ -4882,7 +4887,7 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
     const b=s.preview?await io.preview(s,ok):await send(s,'war-board',{},ok);
     if(!ok())return;
     if(!valid(b,sync()))throw Error('Board unavailable');
-    board=b;error='';refresh();
+    board=b;rosterWait=null;error='';refresh();
    }
    if(!board?.rows.length||s.now<ffDue||s.preview&&!valid(board,sync()))return;
    ffDue=s.now+30000;
@@ -4890,8 +4895,19 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
    const f=readFF();
    if(!f?.cacheScope||!f.enabled||!f.consent){error='Check FFScouter';return;}
    const same=()=>ok()&&readFF()?.cacheScope===f.cacheScope;
-   const at=await verify(same,m=>{if(ok())error=m;});
-   if(!at||!same()){proof=null;return;}
+   viewerWait=null;
+   const at=await verify(same,(message,until)=>{
+    if(!same())return;
+    error=message;
+    // Use the shared governor's actual deadline. A board refresh must
+    // neither cancel the wait nor postpone verification by another 30s.
+    if(['API budget','Torn limit'].includes(message)&&Number.isSafeInteger(until)&&until>s.now){
+     ffDue=until;
+     viewerWait={label:message==='API budget'?'Retry in':'Torn limit',until};
+    }
+   },true);
+   if(!same())return;
+   if(!at){proof=null;return;}
    proof={at,scope:f.cacheScope};error='';
    if(!f.busy&&s.now>=f.cooldownUntil){
     ffDue=s.now+60000;
@@ -4902,6 +4918,10 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
     if([401,403,409].includes(e?.status))board=null;
     error=e?.status===429?'Retrying later':s.preview?'Roster unavailable':'Checking war';
     nextRead=s.now+30000;
+    if(s.preview&&typeof e?.cooldownActive==='boolean'&&Number.isFinite(e.retryDelayMs)&&e.retryDelayMs>0){
+     nextRead=sync().now+Math.max(1000,Math.ceil(e.retryDelayMs));
+     rosterWait={label:e.cooldownActive?'Torn limit':'Roster in',until:nextRead};
+    }
    }
   }finally{
    if(op===job){
@@ -4920,12 +4940,13 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
   const s=sync();if(!s||actor!==s.actorId)return null;
   const info=page(),active=info.state==='active',safe=info.ordinary||['idle','finished'].includes(info.state);
   const warning=(valid(board,s)&&board.order)||s.order;
+  const wait=waiting(rosterWait,s.now)||waiting(viewerWait,s.now);
   const base={mode,config,hidden:muted.size,summary:valid(board,s)?board.summary:null,war:s.warId,warning:['hold','stack','travel','turtle'].includes(warning)?warning.toUpperCase():'',
-   current:info.state==='finished'?null:trail.findLast(r=>r?.id===info.target&&fresh(r.at,s.now,600000)&&['Hospitalise','Mug','Leave'].includes(r.finish))?.finish,ready:[],soon:[],safe:!!safe,active,reason:error||'Checking war'};
+   current:info.state==='finished'?null:trail.findLast(r=>r?.id===info.target&&fresh(r.at,s.now,600000)&&['Hospitalise','Mug','Leave'].includes(r.finish))?.finish,ready:[],soon:[],safe:!!safe,active,reason:wait||error||'Checking war'};
   if(mode!=='war')return base;
   if(s.preview){
    Object.assign(base,{preview:true,opponentId:s.opponentId,safe:false,warning:'',current:null,
-    reason:error||'Checking roster',total:valid(board,s)?board.total:null});
+    reason:wait||error||'Checking roster',total:valid(board,s)?board.total:null});
    if(!valid(board,s))return base;
   }
   const watching=info.state==='idle'&&base.current&&id(info.target);
@@ -4949,7 +4970,7 @@ function createWarQueue({results,current,io,request,readFF,prepare,verify,offer,
   const f=readFF();
   if(s.preview&&!board.rows.length)return {...base,reason:'None available'};
   if(!proof||!f?.enabled||!f.consent||proof.scope!==f.cacheScope||!fresh(proof.at,s.now,300000)||!(f.rows instanceof Map))
-   return {...base,...(watching&&!claim&&(proof||error)?{risk:'#'+info.target+' \u00b7 FF unconfirmed'}:{}),reason:error||(!board.rows.length?'No opponents':'Checking FF')};
+   return {...base,...(watching&&!claim&&(proof||error)?{risk:'#'+info.target+' \u00b7 FF unconfirmed'}:{}),reason:wait||error||(!board.rows.length?'No opponents':'Checking FF')};
   const range=s.preferences.modes.war;
   const ceiling=s.maxFF??(range.minFF>=2?range.maxFF:2);
   base.ffRange=range.minFF===ceiling?'FF '+ceiling.toFixed(2)+' only':'FF '+range.minFF.toFixed(2)+'\u2013'+ceiling.toFixed(2);
